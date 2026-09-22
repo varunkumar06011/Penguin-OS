@@ -474,7 +474,8 @@ def get_or_create_storage_bucket(bucket_name):
         return False
     try:
         buckets = supabase.storage.list_buckets()
-        if any(b.get('name') == bucket_name or b.name == bucket_name for b in buckets):
+        existing = {b.get('name') if isinstance(b, dict) else getattr(b, 'name', None) for b in buckets}
+        if bucket_name in existing:
             return True
         supabase.storage.create_bucket(bucket_name, bucket_name, {'public': True})
         return True
@@ -4023,6 +4024,19 @@ def api_instant_reports():
             'available_blocks': sorted(block_stats.keys()),
             'item_labels': item_id_to_label
         }
+        # Customer Data linkage: when a specific flat is selected, attach the
+        # matching customer record with live ledger totals (admin/manager only —
+        # Customer Data is an admin-facing feature). None if no customer is
+        # assigned to the flat.
+        user = session.get('user') or {}
+        if filter_flat and user.get('role') in ('admin', 'manager'):
+            org_id = user.get('org_id')
+            try:
+                result['customer'] = _find_customer_for_flat(org_id, venture_id, filter_block, filter_flat) if org_id else None
+            except Exception as ce:
+                logger.warning(f'Customer lookup failed for flat {filter_flat}: {ce}')
+                result['customer'] = None
+            result['customer_lookup'] = {'flat': filter_flat, 'block': filter_block}
         return jsonify(result)
     except Exception as e:
         logger.error(f'Error generating instant reports: {e}')
@@ -4477,6 +4491,15 @@ def _get_org_payment_or_403(payment_id):
 def _map_pg_check_error(e):
     """Map a Postgres CHECK-violation to a plain user-facing message."""
     msg = str(e)
+    # Customer data constraints (checked before the generic patterns below)
+    if 'nonzero_amounts' in msg or 'credit_amount' in msg or 'debit_amount' in msg:
+        return 'Credit and debit amounts must be non-negative, and at least one must be greater than 0.'
+    if 'mode_of_payment' in msg:
+        return 'Invalid mode of payment.'
+    if 'finalized_price' in msg:
+        return 'Finalized price must be greater than 0.'
+    if 'customers' in msg and 'status' in msg:
+        return 'Invalid customer status.'
     if 'completed_units' in msg and 'total_units' in msg:
         return 'Completed units cannot exceed total units.'
     if 'amount' in msg and '0' in msg:
@@ -4781,6 +4804,512 @@ def api_contractor_payments_soft_delete(payment_id):
     except Exception as e:
         logger.error(f'Error soft-deleting contractor payment: {e}')
         return jsonify({'error': str(e)}), 500
+
+
+# ========================
+# Customer Data API (Admin)
+# ========================
+
+CUSTOMER_PAYMENT_MODES = ('cash', 'upi', 'card', 'cheque', 'bank_transfer', 'other')
+CUSTOMER_DOC_MAX_BYTES = 20 * 1024 * 1024  # 20 MB per uploaded document
+
+
+def _customer_org_filter():
+    """Return org_id for the current session user."""
+    user = session.get('user') or {}
+    return user.get('org_id')
+
+
+def _get_org_customer_or_403(customer_id):
+    """Fetch a customer row, scoped to the current user's org.
+    Returns the customer dict or None if not found / wrong org."""
+    org_id = _customer_org_filter()
+    if not org_id:
+        return None
+    try:
+        res = supabase.table('customers').select('*').eq('id', customer_id).eq('org_id', org_id).execute()
+        if not res.data:
+            return None
+        return res.data[0]
+    except Exception:
+        return None
+
+
+def _get_org_customer_payment_or_403(payment_id):
+    """Fetch a customer payment row, scoped to the current user's org via the customer.
+    Returns the payment dict or None if not found / wrong org."""
+    org_id = _customer_org_filter()
+    if not org_id:
+        return None
+    try:
+        res = supabase.table('customer_payments').select('*, customer:customers(org_id)').eq('id', payment_id).execute()
+        if not res.data:
+            return None
+        p = res.data[0]
+        customer = p.get('customer') or {}
+        if isinstance(customer, list):
+            customer = customer[0] if customer else {}
+        if customer.get('org_id') != org_id:
+            return None
+        return p
+    except Exception:
+        return None
+
+
+def _customer_totals(customer, payments):
+    """Compute ledger totals for a customer from live non-deleted payment rows.
+    balance = finalized_price - total_credit + total_debit."""
+    total_credit = round(sum(float(p.get('credit_amount') or 0) for p in payments), 2)
+    total_debit = round(sum(float(p.get('debit_amount') or 0) for p in payments), 2)
+    finalized = float(customer.get('finalized_price') or 0)
+    balance = round(finalized - total_credit + total_debit, 2)
+    return total_credit, total_debit, balance
+
+
+def _find_customer_for_flat(org_id, venture_id, block, flat):
+    """Find the customer record matching a tracker flat selection.
+
+    flat_no is matched against the bare flat number ('101') and the
+    block-prefixed forms ('A-101', 'A 101', 'A101') after normalizing
+    (case-insensitive, separators stripped). When the customer record has a
+    `block` value set and a block was selected, mismatched blocks are
+    excluded (A-101 != B-101). Candidates are restricted to the selected
+    venture (or venture-less records). Prefers block-matching, then
+    venture-scoped, non-cancelled, most recently created rows. Returns the
+    customer dict with computed totals, or None if no customer is assigned
+    to the flat."""
+    def norm(s):
+        return re.sub(r'[^A-Za-z0-9]', '', str(s or '')).upper()
+
+    targets = {norm(flat)}
+    if block:
+        targets.add(norm(str(block) + str(flat)))
+    res = supabase.table('customers').select('*').eq('org_id', org_id).or_(
+        f'venture_id.eq.{venture_id},venture_id.is.null').execute()
+    candidates = []
+    for c in (res.data or []):
+        if norm(c.get('flat_no')) not in targets:
+            continue
+        cust_block = (c.get('block') or '').strip()
+        if block and cust_block and norm(cust_block) != norm(block):
+            continue  # record explicitly belongs to a different block
+        candidates.append(c)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda c: (
+        1 if block and norm(c.get('block')) == norm(block) else 0,
+        1 if c.get('venture_id') == venture_id else 0,
+        1 if c.get('status') != 'cancelled' else 0,
+        c.get('created_at') or '',
+    ), reverse=True)
+    best = candidates[0]
+    pays = supabase.table('customer_payments').select('credit_amount,debit_amount').eq(
+        'customer_id', best['id']).eq('is_deleted', False).execute()
+    best['total_credit'], best['total_debit'], best['balance'] = _customer_totals(best, pays.data or [])
+    return best
+
+
+def _upload_customer_document(customer_id, file_storage, uploaded_by):
+    """Upload one FileStorage to the customer-documents bucket and record it.
+    Returns (document_row, None) on success or (None, error) on failure."""
+    file_bytes = file_storage.read()
+    if not file_bytes:
+        return None, 'empty file'
+    import uuid as _uuid
+    raw_name = file_storage.filename or 'document'
+    safe_name = re.sub(r'[^A-Za-z0-9_.-]+', '_', raw_name)[:120] or 'document'
+    path = f"customers/{customer_id}/{_uuid.uuid4().hex[:8]}_{safe_name}"
+    content_type = file_storage.mimetype or 'application/octet-stream'
+    url, err = upload_bytes_to_storage('customer-documents', path, file_bytes, content_type)
+    if not url:
+        return None, err or 'upload failed'
+    res = supabase.table('customer_documents').insert({
+        'customer_id': customer_id,
+        'file_name': raw_name,
+        'file_url': url,
+        'file_size': len(file_bytes),
+        'content_type': content_type,
+        'uploaded_by': uploaded_by,
+    }).execute()
+    return (res.data[0] if res.data else None), None
+
+
+def _validate_customer_doc_files(files):
+    """Check each uploaded file's byte length against the 20 MB per-file limit.
+    Returns an error message naming the offending file, or None if all are OK."""
+    for f in files:
+        if not f or not f.filename:
+            continue
+        pos = f.stream.tell()
+        f.stream.seek(0, 2)
+        size = f.stream.tell()
+        f.stream.seek(pos)
+        if size > CUSTOMER_DOC_MAX_BYTES:
+            return f'File "{f.filename}" exceeds the 20 MB per-file limit.'
+    return None
+
+
+@app.route('/api/customers')
+@requires_role('admin')
+def api_customers_list():
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    org_id = _customer_org_filter()
+    if not org_id:
+        return jsonify({'error': 'No org_id in session'}), 403
+    try:
+        q = supabase.table('customers').select('*').eq('org_id', org_id)
+        venture_id = request.args.get('venture_id', '').strip()
+        status = request.args.get('status', '').strip()
+        date_from = request.args.get('date_from', '').strip()
+        date_to = request.args.get('date_to', '').strip()
+        if venture_id:
+            q = q.eq('venture_id', venture_id)
+        if status:
+            q = q.eq('status', status)
+        if date_from:
+            q = q.gte('created_at', date_from)
+        if date_to:
+            q = q.lte('created_at', date_to + 'T23:59:59.999999')
+        res = q.order('created_at', desc=True).execute()
+        customers = res.data or []
+        search = request.args.get('search', '').strip().lower()
+        if search:
+            customers = [c for c in customers
+                         if search in (c.get('customer_name') or '').lower()
+                         or search in (c.get('flat_no') or '').lower()
+                         or search in (c.get('phone_number') or '').lower()
+                         or search in (((c.get('block') or '') + '-' + (c.get('flat_no') or '')).lower())
+                         or search in (c.get('block') or '').lower()]
+        # Fetch all non-deleted payments for these customers in one query
+        customer_ids = [c['id'] for c in customers]
+        payments_by_customer = {}
+        if customer_ids:
+            pay_res = supabase.table('customer_payments').select('customer_id,credit_amount,debit_amount').eq('is_deleted', False).in_('customer_id', customer_ids).execute()
+            for p in (pay_res.data or []):
+                payments_by_customer.setdefault(p['customer_id'], []).append(p)
+        for c in customers:
+            pays = payments_by_customer.get(c['id'], [])
+            c['total_credit'], c['total_debit'], c['balance'] = _customer_totals(c, pays)
+        return jsonify(customers)
+    except Exception as e:
+        logger.error(f'Error fetching customers: {e}')
+        if ('relation' in str(e) and 'does not exist' in str(e)) or 'schema cache' in str(e):
+            return jsonify({'error': 'Customer data tables not found. Please run migration 029_customer_data.sql in Supabase.'}), 500
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers', methods=['POST'])
+@requires_role('admin')
+def api_customers_create():
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    org_id = _customer_org_filter()
+    if not org_id:
+        return jsonify({'error': 'No org_id in session'}), 403
+    form = request.form
+    customer_name = form.get('customer_name', '').strip()
+    flat_no = form.get('flat_no', '').strip()
+    phone_number = form.get('phone_number', '').strip()
+    for field, val in (('customer_name', customer_name), ('flat_no', flat_no),
+                       ('finalized_price', form.get('finalized_price', '').strip()),
+                       ('phone_number', phone_number)):
+        if not val:
+            return jsonify({'error': f'{field} is required'}), 400
+    try:
+        finalized_price = float(form.get('finalized_price'))
+        if finalized_price <= 0:
+            return jsonify({'error': 'Finalized price must be greater than 0.'}), 400
+    except (ValueError, TypeError):
+        return jsonify({'error': 'Finalized price must be a number.'}), 400
+    venture_id = form.get('venture_id', '').strip() or None
+    if venture_id:
+        allowed = _allowed_ventures(session['user'])
+        if venture_id not in allowed:
+            return jsonify({'error': 'Forbidden: venture not in your org'}), 403
+    block = form.get('block', '').strip() or None
+    files = [f for f in (request.files.getlist('files') + request.files.getlist('files[]')) if f and f.filename]
+    size_error = _validate_customer_doc_files(files)
+    if size_error:
+        return jsonify({'error': size_error}), 400
+    try:
+        user = session.get('user')
+        created_by = user.get('email') if isinstance(user, dict) else str(user)
+        res = supabase.table('customers').insert({
+            'org_id': org_id,
+            'venture_id': venture_id,
+            'block': block,
+            'customer_name': customer_name,
+            'flat_no': flat_no,
+            'finalized_price': finalized_price,
+            'phone_number': phone_number,
+            'notes': form.get('notes', ''),
+            'created_by': created_by,
+        }).execute()
+        if not res.data:
+            return jsonify({'error': 'Failed to create customer'}), 500
+        customer = res.data[0]
+        customer_id = customer['id']
+    except Exception as e:
+        logger.error(f'Error creating customer: {e}')
+        friendly = _map_pg_check_error(e)
+        if friendly:
+            return jsonify({'error': friendly}), 400
+        return jsonify({'error': str(e)}), 500
+    # Upload documents — failures do not roll back the customer record
+    documents = []
+    failed_uploads = []
+    for f in files:
+        try:
+            doc, err = _upload_customer_document(customer_id, f, created_by)
+            if doc:
+                documents.append(doc)
+            else:
+                failed_uploads.append({'file': f.filename, 'error': err or 'upload failed'})
+        except Exception as e:
+            logger.error(f'Error uploading customer document {f.filename}: {e}')
+            failed_uploads.append({'file': f.filename, 'error': str(e)})
+    customer['total_credit'], customer['total_debit'], customer['balance'] = 0.0, 0.0, round(finalized_price, 2)
+    return jsonify({
+        'success': True,
+        'id': customer_id,
+        'customer': customer,
+        'documents': documents,
+        'failed_uploads': failed_uploads,
+    })
+
+
+@app.route('/api/customers/<customer_id>')
+@requires_role('admin')
+def api_customers_detail(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    try:
+        pay_res = supabase.table('customer_payments').select('credit_amount,debit_amount').eq('customer_id', customer_id).eq('is_deleted', False).execute()
+        customer['total_credit'], customer['total_debit'], customer['balance'] = _customer_totals(customer, pay_res.data or [])
+        doc_res = supabase.table('customer_documents').select('*').eq('customer_id', customer_id).order('created_at', desc=True).execute()
+        customer['documents'] = doc_res.data or []
+        return jsonify(customer)
+    except Exception as e:
+        logger.error(f'Error fetching customer detail: {e}')
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers/<customer_id>', methods=['PUT'])
+@requires_role('admin')
+def api_customers_update(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    body = request.get_json() or {}
+    allowed_fields = {}
+    for k in ('customer_name', 'flat_no', 'phone_number', 'finalized_price', 'notes', 'status', 'venture_id', 'block'):
+        if k in body:
+            allowed_fields[k] = body[k]
+    if not allowed_fields:
+        return jsonify({'error': 'Nothing to update'}), 400
+    if 'venture_id' in allowed_fields and allowed_fields['venture_id']:
+        allowed_vents = _allowed_ventures(session['user'])
+        if allowed_fields['venture_id'] not in allowed_vents:
+            return jsonify({'error': 'Forbidden: venture not in your org'}), 403
+    if 'finalized_price' in allowed_fields:
+        try:
+            fp = float(allowed_fields['finalized_price'])
+            if fp <= 0:
+                return jsonify({'error': 'Finalized price must be greater than 0.'}), 400
+            allowed_fields['finalized_price'] = fp
+        except (ValueError, TypeError):
+            return jsonify({'error': 'Finalized price must be a number.'}), 400
+    if 'status' in allowed_fields:
+        if allowed_fields['status'] not in ('active', 'closed', 'cancelled'):
+            return jsonify({'error': 'Invalid customer status.'}), 400
+    for k in ('customer_name', 'flat_no', 'phone_number'):
+        if k in allowed_fields and not str(allowed_fields[k]).strip():
+            return jsonify({'error': f'{k} is required'}), 400
+    try:
+        user = session.get('user')
+        allowed_fields['updated_by'] = user.get('email') if isinstance(user, dict) else str(user)
+        supabase.table('customers').update(allowed_fields).eq('id', customer_id).execute()
+        return jsonify({'success': True})
+    except Exception as e:
+        logger.error(f'Error updating customer: {e}')
+        friendly = _map_pg_check_error(e)
+        if friendly:
+            return jsonify({'error': friendly}), 400
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers/<customer_id>/cancel', methods=['POST'])
+@requires_role('admin')
+def api_customers_cancel(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    try:
+        user = session.get('user')
+        supabase.table('customers').update({
+            'status': 'cancelled',
+            'updated_by': user.get('email') if isinstance(user, dict) else str(user),
+        }).eq('id', customer_id).execute()
+        return jsonify({'success': True})
+    except Exception as e:
+        logger.error(f'Error cancelling customer: {e}')
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers/<customer_id>/payments')
+@requires_role('admin')
+def api_customer_payments_list(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    try:
+        res = supabase.table('customer_payments').select('*').eq('customer_id', customer_id).eq('is_deleted', False).order('entry_date').order('created_at').execute()
+        rows = res.data or []
+        # Running balance and serial number computed server-side, never stored.
+        finalized = float(customer.get('finalized_price') or 0)
+        cum_credit = 0.0
+        cum_debit = 0.0
+        for i, p in enumerate(rows, start=1):
+            cum_credit += float(p.get('credit_amount') or 0)
+            cum_debit += float(p.get('debit_amount') or 0)
+            p['sr_no'] = i
+            p['balance'] = round(finalized - cum_credit + cum_debit, 2)
+        return jsonify(rows)
+    except Exception as e:
+        logger.error(f'Error fetching customer payments: {e}')
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers/<customer_id>/payments', methods=['POST'])
+@requires_role('admin')
+def api_customer_payments_create(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    if customer.get('status') == 'cancelled':
+        return jsonify({'error': 'Cannot record payments on a cancelled customer.'}), 400
+    body = request.get_json() or {}
+    if not body.get('entry_date'):
+        return jsonify({'error': 'entry_date is required'}), 400
+    try:
+        credit = float(body.get('credit_amount') or 0)
+        debit = float(body.get('debit_amount') or 0)
+    except (ValueError, TypeError):
+        return jsonify({'error': 'Credit and debit amounts must be numbers.'}), 400
+    if credit < 0 or debit < 0:
+        return jsonify({'error': 'Credit and debit amounts cannot be negative.'}), 400
+    if (credit > 0) == (debit > 0):
+        return jsonify({'error': 'Enter either a credit amount or a debit amount (not both, not neither).'}), 400
+    mode = body.get('mode_of_payment', 'cash')
+    if mode not in CUSTOMER_PAYMENT_MODES:
+        return jsonify({'error': 'Invalid mode of payment. Must be one of: ' + ', '.join(CUSTOMER_PAYMENT_MODES)}), 400
+    try:
+        user = session.get('user')
+        recorded_by = user.get('email') if isinstance(user, dict) else str(user)
+        res = supabase.table('customer_payments').insert({
+            'customer_id': customer_id,
+            'entry_date': body['entry_date'],
+            'description': body.get('description', ''),
+            'mode_of_payment': mode,
+            'credit_amount': credit,
+            'debit_amount': debit,
+            'reference': body.get('reference', ''),
+            'recorded_by': recorded_by,
+        }).execute()
+        return jsonify({'success': True, 'id': res.data[0]['id'] if res.data else None})
+    except Exception as e:
+        logger.error(f'Error creating customer payment: {e}')
+        friendly = _map_pg_check_error(e)
+        if friendly:
+            return jsonify({'error': friendly}), 400
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customer-payments/<payment_id>/delete', methods=['POST'])
+@requires_role('admin')
+def api_customer_payments_soft_delete(payment_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    try:
+        payment = _get_org_customer_payment_or_403(payment_id)
+        if not payment:
+            return jsonify({'error': 'Payment not found'}), 404
+        body = request.get_json() or {}
+        if not body.get('deletion_reason') or not body['deletion_reason'].strip():
+            return jsonify({'error': 'deletion_reason is required to delete a payment'}), 400
+        user = session.get('user')
+        deleted_by = user.get('email') if isinstance(user, dict) else str(user)
+        if payment.get('is_deleted'):
+            return jsonify({'error': 'Payment is already deleted.'}), 400
+        supabase.table('customer_payments').update({
+            'is_deleted': True,
+            'deletion_reason': body['deletion_reason'].strip(),
+            'deleted_by': deleted_by,
+            'deleted_at': now_ist().isoformat(),
+        }).eq('id', payment_id).execute()
+        return jsonify({'success': True})
+    except Exception as e:
+        logger.error(f'Error soft-deleting customer payment: {e}')
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers/<customer_id>/documents')
+@requires_role('admin')
+def api_customer_documents_list(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    try:
+        res = supabase.table('customer_documents').select('*').eq('customer_id', customer_id).order('created_at', desc=True).execute()
+        return jsonify(res.data or [])
+    except Exception as e:
+        logger.error(f'Error fetching customer documents: {e}')
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/customers/<customer_id>/documents', methods=['POST'])
+@requires_role('admin')
+def api_customer_documents_upload(customer_id):
+    if not supabase:
+        return jsonify({'error': 'Supabase not connected'}), 500
+    customer = _get_org_customer_or_403(customer_id)
+    if not customer:
+        return jsonify({'error': 'Forbidden'}), 403
+    files = [f for f in (request.files.getlist('files') + request.files.getlist('files[]')) if f and f.filename]
+    if not files:
+        return jsonify({'error': 'No files provided'}), 400
+    size_error = _validate_customer_doc_files(files)
+    if size_error:
+        return jsonify({'error': size_error}), 400
+    user = session.get('user')
+    uploaded_by = user.get('email') if isinstance(user, dict) else str(user)
+    documents = []
+    failed_uploads = []
+    for f in files:
+        try:
+            doc, err = _upload_customer_document(customer_id, f, uploaded_by)
+            if doc:
+                documents.append(doc)
+            else:
+                failed_uploads.append({'file': f.filename, 'error': err or 'upload failed'})
+        except Exception as e:
+            logger.error(f'Error uploading customer document {f.filename}: {e}')
+            failed_uploads.append({'file': f.filename, 'error': str(e)})
+    return jsonify({'success': not failed_uploads, 'documents': documents, 'failed_uploads': failed_uploads})
 
 
 # ========================

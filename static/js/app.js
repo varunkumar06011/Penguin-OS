@@ -123,6 +123,7 @@ const SIDEBAR_CONFIG = {
                     { id: 'openAttendanceBtn', icon: '\u{1F465}', label: 'Attendance' },
                     { id: 'openVendorsBtn', icon: '\u{1F465}', label: 'Vendors' },
                     { id: 'openContractorPaymentsBtn', icon: '\u{1F527}', label: 'Contractor Payments' },
+                    { id: 'openCustomerDataBtn', icon: '\u{1F4B3}', label: 'Customer Data' },
                 ]
             },
             {
@@ -645,6 +646,7 @@ function parseHash(hash) {
     if (parts[0] === 'vendors') return { route: 'vendors' };
     if (parts[0] === 'expenditure') return { route: 'expenditure' };
     if (parts[0] === 'contractor-payments') return { route: 'contractor-payments' };
+    if (parts[0] === 'customer-data') return { route: 'customer-data' };
     if (parts[0] === 'reports') return { route: 'reports' };
     if (parts[0] === 'instant-reports') return { route: 'instant-reports' };
     if (parts[0] === 'inventory-audit') return { route: 'inventory-audit' };
@@ -708,6 +710,8 @@ async function applyHashRoute() {
         openExpenditurePanel();
     } else if (route.route === 'contractor-payments') {
         openContractorPaymentsPanel();
+    } else if (route.route === 'customer-data') {
+        if (typeof openCustomerDataPanel === 'function') openCustomerDataPanel();
     } else if (route.route === 'reports') {
         openReportsPanel();
     } else if (route.route === 'instant-reports') {
@@ -1269,6 +1273,7 @@ function renderSidebar() {
         'openDesignGeneratorBtn': () => { if (typeof openDesignGeneratorPanel === 'function') openDesignGeneratorPanel(); },
         'openLenderReportBtn': () => { openLenderReportModal(); },
         'openContractorPaymentsBtn': () => { if (typeof openContractorPaymentsPanel === 'function') openContractorPaymentsPanel(); },
+        'openCustomerDataBtn': () => { if (typeof openCustomerDataPanel === 'function') openCustomerDataPanel(); },
     };
 
     nav.addEventListener('click', (e) => {

@@ -379,6 +379,38 @@ async function renderInstantReports() {
     }
 }
 
+function irFmtMoney(v) {
+    return '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
+// Customer finance section linked to the selected flat (Customer Data module).
+function renderIRCustomerSection(customer, lookup) {
+    const flatLabel = (lookup.block ? lookup.block + '-' : '') + lookup.flat;
+    if (!customer) {
+        return '<div class="ir-customer-bar ir-customer-empty">' +
+            '<span class="ir-customer-title">👤 Customer Finance — Flat ' + escapeHtml(flatLabel) + '</span>' +
+            '<span class="ir-customer-none">No customer assigned to this flat.</span>' +
+            '</div>';
+    }
+    const bal = Number(customer.balance) || 0;
+    const statusLabel = customer.status === 'closed' ? 'Closed' : customer.status === 'cancelled' ? 'Cancelled' : 'Active';
+    const statusCls = customer.status === 'closed' ? 'completed' : customer.status === 'cancelled' ? 'cancelled' : 'active';
+    const flatDisplay = (customer.block ? String(customer.block) + '-' : '') + (customer.flat_no || '');
+    return '<div class="ir-customer-bar">' +
+        '<div class="ir-customer-head">' +
+            '<span class="ir-customer-title">👤 ' + escapeHtml(customer.customer_name) + ' — Flat ' + escapeHtml(flatDisplay) + '</span>' +
+            '<span class="cp-status ' + statusCls + '">' + statusLabel + '</span>' +
+        '</div>' +
+        '<div class="ir-customer-grid">' +
+            '<div class="ir-customer-cell"><span>Phone</span><b>' + escapeHtml(customer.phone_number || '—') + '</b></div>' +
+            '<div class="ir-customer-cell"><span>Finalized Price</span><b>' + irFmtMoney(customer.finalized_price) + '</b></div>' +
+            '<div class="ir-customer-cell"><span>Received</span><b class="po-fin-paid">' + irFmtMoney(customer.total_credit) + '</b></div>' +
+            '<div class="ir-customer-cell"><span>Debit</span><b>' + irFmtMoney(customer.total_debit) + '</b></div>' +
+            '<div class="ir-customer-cell"><span>Balance Due</span><b class="' + (bal > 0 ? 'po-fin-outstanding' : 'po-fin-clear') + '">' + irFmtMoney(Math.abs(bal)) + (bal < 0 ? ' (overpaid)' : '') + '</b></div>' +
+        '</div>' +
+    '</div>';
+}
+
 function renderInstantReportOutput(container, data) {
     const s = data.summary;
     const sc = data.status_counts;
@@ -387,6 +419,11 @@ function renderInstantReportOutput(container, data) {
     const pct = (val) => total ? ((val / total) * 100).toFixed(1) : '0.0';
 
     let html = '';
+
+    // --- Customer finance linkage (shown when a specific flat is selected) ---
+    if (data.customer_lookup) {
+        html += renderIRCustomerSection(data.customer, data.customer_lookup);
+    }
 
     // --- Progress Cards ---
     html += '<div class="ir-cards-row">';
@@ -660,6 +697,31 @@ function printInstantReport() {
                 ${filters.dateTo ? `<div><strong>To:</strong> ${filters.dateTo}</div>` : ''}
                 <div><strong>Generated:</strong> ${timestamp}</div>
             </div>
+            ${(() => {
+                // Customer finance block at the top of the PDF, linked to the selected flat
+                if (!data.customer_lookup) return '';
+                const flatLabel = (filters.block && filters.block !== 'All' ? filters.block + '-' : '') + (filters.flat || '');
+                const c = data.customer;
+                if (!c) {
+                    return `<div class="ir-print-customer"><div class="ir-print-customer-title">Customer Finance — Flat ${escapeHtml(flatLabel)}</div><div><em>No customer assigned to this flat.</em></div></div>`;
+                }
+                const fm = (v) => '₹' + (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+                const bal = Number(c.balance) || 0;
+                return `<div class="ir-print-customer">
+                    <div class="ir-print-customer-title">Customer Finance — Flat ${escapeHtml(flatLabel)}</div>
+                    <table class="ir-print-summary-table">
+                        <tr>
+                            <td><strong>Customer</strong><br>${escapeHtml(c.customer_name)}</td>
+                            <td><strong>Phone</strong><br>${escapeHtml(c.phone_number || '—')}</td>
+                            <td><strong>Status</strong><br>${escapeHtml(c.status || '')}</td>
+                            <td><strong>Finalized Price</strong><br>${fm(c.finalized_price)}</td>
+                            <td><strong>Received</strong><br>${fm(c.total_credit)}</td>
+                            <td><strong>Debit</strong><br>${fm(c.total_debit)}</td>
+                            <td><strong>Balance Due</strong><br>${fm(bal)}</td>
+                        </tr>
+                    </table>
+                </div>`;
+            })()}
             <div class="ir-print-summary">
                 <table class="ir-print-summary-table">
                     <tr>
@@ -795,6 +857,24 @@ function exportInstantReportExcel() {
         ['Pending', data.summary.pending, ''],
         ['Completion %', data.summary.completion_pct + '%', ''],
     ];
+    // Customer finance rows when a specific flat was selected
+    if (data.customer_lookup) {
+        const flatLabel = (filters.block && filters.block !== 'All' ? filters.block + '-' : '') + (filters.flat || '');
+        summaryRows.push([]);
+        if (data.customer) {
+            const c = data.customer;
+            summaryRows.push(['Customer Finance — Flat ' + flatLabel]);
+            summaryRows.push(['Customer', c.customer_name || '']);
+            summaryRows.push(['Phone', c.phone_number || '']);
+            summaryRows.push(['Status', c.status || '']);
+            summaryRows.push(['Finalized Price', c.finalized_price || 0]);
+            summaryRows.push(['Total Received (Credit)', c.total_credit || 0]);
+            summaryRows.push(['Total Debit', c.total_debit || 0]);
+            summaryRows.push(['Balance Due', c.balance || 0]);
+        } else {
+            summaryRows.push(['Customer Finance — Flat ' + flatLabel, 'No customer assigned to this flat']);
+        }
+    }
     const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
 

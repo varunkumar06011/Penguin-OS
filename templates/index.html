@@ -9,7 +9,7 @@
     <link rel="icon" href="/static/images/favicon.jpg" type="image/jpeg">
     <link rel="stylesheet" href="/static/css/fonts.css?v=15">
     <link rel="stylesheet" href="/static/css/theme.css?v=15">
-    <link rel="stylesheet" href="/static/css/style.css?v=81">
+    <link rel="stylesheet" href="/static/css/style.css?v=85">
     <style>
         /* Fallback: ensure sidebar is always dark and readable */
         #app #appSidebar.app-sidebar {
@@ -350,6 +350,51 @@
             </div>
             <div id="contractorSummaryBar" class="po-outstanding-banner"></div>
             <div id="contractorCardsGrid" class="po-cards-grid"></div>
+        </div>
+
+        <!-- Customer Data Panel (Admin-only) -->
+        <div id="customerDataPanel" style="display:none;">
+            <div class="cp-panel-header">
+                <div class="cp-panel-header-left">
+                    <button id="backFromCustomerData" class="back-btn">&larr; Back to Ventures</button>
+                    <h2 class="cp-panel-title">Customer Data</h2>
+                </div>
+                <div class="cp-panel-header-right">
+                    <button id="addCustomerBtn" class="btn-primary">+ New Customer</button>
+                </div>
+            </div>
+            <div class="ir-filter-bar">
+                <div class="ir-filter-group" style="flex:1;min-width:180px;">
+                    <label>Search</label>
+                    <input type="text" id="cdSearchInput" class="ir-filter-input" placeholder="Name, flat no., or phone">
+                </div>
+                <div class="ir-filter-group">
+                    <label>Venture</label>
+                    <select id="cdVentureFilter" class="ir-filter-select"><option value="">All Ventures</option></select>
+                </div>
+                <div class="ir-filter-group">
+                    <label>Status</label>
+                    <select id="cdStatusFilter" class="ir-filter-select">
+                        <option value="">All Statuses</option>
+                        <option value="active">Active</option>
+                        <option value="closed">Closed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <div class="ir-filter-group">
+                    <label>Date From</label>
+                    <input type="date" id="cdDateFrom" class="ir-filter-input">
+                </div>
+                <div class="ir-filter-group">
+                    <label>Date To</label>
+                    <input type="date" id="cdDateTo" class="ir-filter-input">
+                </div>
+                <div class="ir-filter-actions">
+                    <button id="cdApplyFiltersBtn" class="btn-primary">Generate</button>
+                </div>
+            </div>
+            <div id="customerSummaryBar" class="cp-summary-bar"></div>
+            <div id="customerCardsGrid" class="po-cards-grid"></div>
         </div>
 
         <!-- Day Book Panel -->
@@ -1741,6 +1786,177 @@
         </div>
     </div>
 
+    <!-- Customer Data: New Customer Modal -->
+    <div id="customerFormModal" class="modal">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3 id="customerFormTitle">New Customer</h3>
+                <button class="close-btn" id="closeCustomerForm">&times;</button>
+            </div>
+            <div class="invoice-form-body">
+                <div class="invoice-form-row">
+                    <div class="invoice-form-field" style="flex:2;">
+                        <label>Customer Name *</label>
+                        <input type="text" id="cdFormName" placeholder="e.g. Rahul Sharma">
+                    </div>
+                    <div class="invoice-form-field">
+                        <label>Flat No. *</label>
+                        <input type="text" id="cdFormFlat" placeholder="e.g. A-101">
+                    </div>
+                </div>
+                <div class="invoice-form-row">
+                    <div class="invoice-form-field">
+                        <label>Finalized Price (&#8377;) *</label>
+                        <input type="number" id="cdFormPrice" placeholder="4500000" step="0.01" min="0">
+                    </div>
+                    <div class="invoice-form-field">
+                        <label>Phone Number *</label>
+                        <input type="tel" id="cdFormPhone" placeholder="98xxxxxxxx">
+                    </div>
+                </div>
+                <div class="invoice-form-row">
+                    <div class="invoice-form-field">
+                        <label>Venture</label>
+                        <select id="cdFormVenture"><option value="">-- Select Venture --</option></select>
+                    </div>
+                    <div class="invoice-form-field" id="cdFormBlockField" style="display:none;">
+                        <label>Block</label>
+                        <select id="cdFormBlock"><option value="">-- Select Block --</option></select>
+                    </div>
+                </div>
+                <div class="invoice-form-field" style="margin-bottom:12px;">
+                    <label>Notes</label>
+                    <textarea id="cdFormNotes" rows="2" placeholder="Optional notes..."></textarea>
+                </div>
+                <div class="invoice-form-field" style="margin-bottom:12px;">
+                    <label>Documents (max 20 MB per file)</label>
+                    <div class="invoice-file-drop" id="cdFormDocDrop">&#128206; Click to attach documents or drag &amp; drop</div>
+                    <input type="file" id="cdFormDocs" multiple style="display:none;">
+                    <div id="cdFormDocList" class="cd-file-chips"></div>
+                </div>
+                <div class="invoice-form-actions">
+                    <button id="cancelCustomerForm" class="btn-secondary">Cancel</button>
+                    <button id="saveCustomerBtn" class="btn-primary">Create Customer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Customer Data: Detail Modal -->
+    <div id="customerDetailModal" class="modal">
+        <div class="modal-content" style="max-width:920px;">
+            <div class="modal-header">
+                <h3 id="customerDetailTitle">Customer Detail</h3>
+                <button class="close-btn" id="closeCustomerDetail">&times;</button>
+            </div>
+            <div id="customerDetailSummary" style="margin-bottom:16px;"></div>
+            <div class="po-section-label" style="margin-top:8px;">Edit Customer Details</div>
+            <div class="invoice-form-row" style="margin-bottom:12px;">
+                <div class="invoice-form-field" style="flex:2;">
+                    <label>Customer Name</label>
+                    <input type="text" id="cdDetailName" placeholder="Customer name">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Flat No.</label>
+                    <input type="text" id="cdDetailFlat" placeholder="Flat no.">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Phone Number</label>
+                    <input type="text" id="cdDetailPhone" placeholder="Phone number">
+                </div>
+            </div>
+            <div class="invoice-form-row" style="margin-bottom:12px;">
+                <div class="invoice-form-field">
+                    <label>Finalized Price (&#8377;)</label>
+                    <input type="number" id="cdDetailPrice" step="0.01" min="0">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Venture</label>
+                    <select id="cdDetailVenture"><option value="">-- Select Venture --</option></select>
+                </div>
+                <div class="invoice-form-field" id="cdDetailBlockField" style="display:none;">
+                    <label>Block</label>
+                    <select id="cdDetailBlock"><option value="">-- Select Block --</option></select>
+                </div>
+                <div class="invoice-form-field">
+                    <label>Status</label>
+                    <select id="cdDetailStatus">
+                        <option value="active">Active</option>
+                        <option value="closed">Closed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+            </div>
+            <div class="invoice-form-row" style="align-items:flex-end;margin-bottom:16px;">
+                <div class="invoice-form-field" style="flex:2;">
+                    <label>Notes</label>
+                    <input type="text" id="cdDetailNotes" placeholder="Notes...">
+                </div>
+                <button id="cdUpdateCustomerBtn" class="btn-primary">Update</button>
+            </div>
+            <h4 style="margin:16px 0 8px;">Documents</h4>
+            <div id="customerDocumentsList" style="margin-bottom:8px;"></div>
+            <div class="invoice-form-field" style="margin-bottom:8px;">
+                <div class="invoice-file-drop" id="cdDocDropZone">&#128206; Click to add documents or drag &amp; drop (max 20 MB per file)</div>
+                <input type="file" id="cdDocUpload" multiple style="display:none;">
+                <div id="cdDocSelected" class="cd-file-chips"></div>
+            </div>
+            <div style="margin-bottom:16px;">
+                <button id="cdUploadDocsBtn" class="btn-primary" style="display:none;">Upload Selected</button>
+            </div>
+            <h4 style="margin:16px 0 8px;">Add Transaction</h4>
+            <div class="invoice-form-row" style="margin-bottom:12px;">
+                <div class="invoice-form-field">
+                    <label>Date *</label>
+                    <input type="date" id="cdTxDate">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Mode of Payment</label>
+                    <select id="cdTxMode">
+                        <option value="cash">Cash</option>
+                        <option value="upi">UPI</option>
+                        <option value="card">Card</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="invoice-form-field" style="flex:2;">
+                    <label>Description</label>
+                    <input type="text" id="cdTxDesc" placeholder="e.g. Booking amount">
+                </div>
+            </div>
+            <div class="invoice-form-row" style="align-items:flex-end;margin-bottom:16px;">
+                <div class="invoice-form-field">
+                    <label>Credit (&#8377;)</label>
+                    <input type="number" id="cdTxCredit" step="0.01" min="0" placeholder="0">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Debit (&#8377;)</label>
+                    <input type="number" id="cdTxDebit" step="0.01" min="0" placeholder="0">
+                </div>
+                <button id="cdAddTxBtn" class="btn-primary">Add Transaction</button>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px;">
+                <h4 style="margin:0;">Ledger</h4>
+                <select id="cdLedgerModeFilter" class="ir-filter-select" style="min-width:150px;">
+                    <option value="all">All Modes</option>
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="card">Card</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="other">Other</option>
+                </select>
+            </div>
+            <div id="customerPaymentsList"></div>
+            <div style="margin-top:20px;border-top:1px solid #eee;padding-top:16px;">
+                <button id="cdCancelCustomerBtn" class="btn-secondary" style="color:#c0392b;">Cancel Customer</button>
+                <button id="cdRestoreCustomerBtn" class="btn-primary" style="display:none;">Restore Customer</button>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -1752,8 +1968,9 @@
     <script src="/static/js/payroll.js?v=27"></script>
     <script src="/static/js/inventory.js?v=35"></script>
     <script src="/static/js/venture_analysis.js?v=4"></script>
-    <script src="/static/js/reports.js?v=2"></script>
+    <script src="/static/js/reports.js?v=4"></script>
     <script src="/static/js/contractor_payments.js?v=8"></script>
+    <script src="/static/js/customer_data.js?v=4"></script>
     <script src="/static/js/inventory_purchase.js?v=23"></script>
     <script src="/static/js/inventory_register.js?v=15"></script>
     <script src="/static/js/vendor_directory.js?v=8"></script>

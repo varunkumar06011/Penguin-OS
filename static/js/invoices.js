@@ -429,6 +429,9 @@ document.getElementById('backFromExpenditure').addEventListener('click', () => c
 var _cpb = document.getElementById('openContractorPaymentsBtn'); if (_cpb) _cpb.addEventListener('click', () => openContractorPaymentsPanel());
 var _cpbBack = document.getElementById('backFromContractorPayments'); if (_cpbBack) _cpbBack.addEventListener('click', () => closeContractorPaymentsPanel());
 var _cpbAdd = document.getElementById('addContractBtn'); if (_cpbAdd) _cpbAdd.addEventListener('click', () => openContractForm());
+var _cdb = document.getElementById('openCustomerDataBtn'); if (_cdb) _cdb.addEventListener('click', () => { if (typeof openCustomerDataPanel === 'function') openCustomerDataPanel(); });
+var _cdbBack = document.getElementById('backFromCustomerData'); if (_cdbBack) _cdbBack.addEventListener('click', () => { if (typeof closeCustomerDataPanel === 'function') closeCustomerDataPanel(); });
+var _cdbAdd = document.getElementById('addCustomerBtn'); if (_cdbAdd) _cdbAdd.addEventListener('click', () => { if (typeof openCustomerForm === 'function') openCustomerForm(); });
 var _bipBack = document.getElementById('backFromDayBook'); if (_bipBack) _bipBack.addEventListener('click', () => { if (typeof closeDayBookPanel === 'function') closeDayBookPanel(); });
 var _vdbBack = document.getElementById('backFromVendorDir'); if (_vdbBack) _vdbBack.addEventListener('click', () => { if (typeof closeVendorDirPanel === 'function') closeVendorDirPanel(); });
 

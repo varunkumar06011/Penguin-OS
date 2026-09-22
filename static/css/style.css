@@ -7578,6 +7578,72 @@ video {
 }
 
 /* Progress Cards */
+/* Customer finance bar (Customer Data linkage — shown when a flat is selected) */
+.ir-customer-bar {
+    background: #fff;
+    border: 1px solid #e8ecf0;
+    border-left: 4px solid #3498db;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+.ir-customer-bar.ir-customer-empty {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #6b7280;
+    border-left-color: #d0d4d8;
+}
+.ir-customer-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.ir-customer-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #1a1a1a;
+}
+.ir-customer-none {
+    font-size: 0.85rem;
+    font-style: italic;
+}
+.ir-customer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+}
+.ir-customer-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    background: #fafbfc;
+    border: 1px solid #eef1f4;
+    border-radius: 8px;
+    min-width: 0;
+}
+.ir-customer-cell span {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.ir-customer-cell b {
+    font-size: 0.95rem;
+    color: #1a1a1a;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ir-customer-cell b.po-fin-paid { color: #16a34a; }
+.ir-customer-cell b.po-fin-outstanding { color: #dc2626; }
+.ir-customer-cell b.po-fin-clear { color: #16a34a; }
+
 .ir-cards-row {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -8335,6 +8401,21 @@ video {
     .ir-print-meta div {
         white-space: nowrap;
     }
+    .ir-print-customer {
+        margin-bottom: 16px;
+        padding: 12px;
+        border: 1px solid #ddd;
+        border-left: 4px solid #3498db;
+        border-radius: 6px;
+        background: #fff;
+        font-size: 0.8rem;
+    }
+    .ir-print-customer-title {
+        font-weight: 700;
+        font-size: 0.85rem;
+        margin-bottom: 8px;
+        color: #1a1a1a;
+    }
     .ir-print-summary {
         margin-bottom: 20px;
     }
@@ -8766,6 +8847,83 @@ video {
 .cp-detail-table tr:last-child td { border-bottom: none; }
 .cp-detail-table .cp-amt-cell { text-align: right; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; }
 .cp-detail-table .cp-date-cell { white-space: nowrap; }
+
+/* ========================
+   Customer Data (Admin)
+   ======================== */
+#customerDataPanel .po-cards-grid {
+    padding: 0 20px;
+}
+/* Let modal form fields shrink instead of overflowing the row */
+#customerFormModal .invoice-form-field,
+#customerDetailModal .invoice-form-field {
+    min-width: 0;
+}
+/* Buttons inside form rows keep their natural width — .btn-primary's
+   width:100% would otherwise claim the whole row and squeeze the fields */
+#customerFormModal .invoice-form-row > button,
+#customerDetailModal .invoice-form-row > button {
+    flex: 0 0 auto;
+    align-self: flex-end;
+    white-space: nowrap;
+    width: auto;
+    padding: 9px 20px;
+    height: 38px;
+}
+/* Labels wrap cleanly without colliding with neighbours */
+#customerFormModal .invoice-form-field label,
+#customerDetailModal .invoice-form-field label {
+    line-height: 1.25;
+}
+@media (max-width: 768px) {
+    #customerFormModal .invoice-form-row,
+    #customerDetailModal .invoice-form-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #customerFormModal .invoice-form-row > button,
+    #customerDetailModal .invoice-form-row > button {
+        width: 100%;
+    }
+    #customerDetailModal .modal-content {
+        padding: 16px;
+    }
+    #customerPaymentsList,
+    #customerDocumentsList {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+/* 4-column financial summary inside the customer detail modal */
+.cd-fin-grid-4 {
+    grid-template-columns: repeat(4, 1fr) !important;
+}
+/* Selected-file chips under the document drop zones */
+.cd-file-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.cd-file-chip {
+    font-size: 0.78rem;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px 10px;
+    color: #334155;
+}
+.cd-file-chip.cd-file-bad {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+.cd-file-chip .cd-file-size { color: #94a3b8; }
+.cd-file-chip.cd-file-bad .cd-file-size { color: #b91c1c; }
+@media (max-width: 768px) {
+    .cd-fin-grid-4 { grid-template-columns: repeat(2, 1fr) !important; }
+    .cd-fin-grid-4 .cp-fin-cell { border-right: none; border-bottom: 1px solid #e8ecf0; }
+}
 
 /* Responsive */
 @media (max-width: 900px) {

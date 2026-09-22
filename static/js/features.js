@@ -2334,7 +2334,7 @@ function hideAllMainPanels() {
     ['venturesDashboard', 'overviewPage', 'invoicesPanel', 'poPanel', 'reportsPanel', 'payrollPanel', 'inventoryPanel',
      'ventureAnalysisPanel',
      'instantReportsPanel', 'inventoryAuditPanel',
-     'expenditurePanel', 'designGeneratorPanel', 'contractorPaymentsPanel',
+     'expenditurePanel', 'designGeneratorPanel', 'contractorPaymentsPanel', 'customerDataPanel',
      'dayBookPanel', 'vendorDirPanel', 'trackerView'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
@@ -2414,6 +2414,21 @@ function openDayBookPanel() {
 }
 
 function closeDayBookPanel() {
+    renderVentureDashboard();
+    navigateTo('#/ventures');
+}
+
+function openCustomerDataPanel() {
+    hideAllMainPanels();
+    var panel = document.getElementById('customerDataPanel');
+    if (panel) panel.style.display = '';
+    if (typeof populateCDVentureFilter === 'function') populateCDVentureFilter();
+    if (typeof cdCollectFilters === 'function') cdCollectFilters();
+    if (typeof loadCustomers === 'function') loadCustomers();
+    navigateTo('#/customer-data');
+}
+
+function closeCustomerDataPanel() {
     renderVentureDashboard();
     navigateTo('#/ventures');
 }
