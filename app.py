@@ -4866,6 +4866,59 @@ def _customer_totals(customer, payments):
     return total_credit, total_debit, balance
 
 
+CUSTOMER_PRICE_FIELDS = ('base_price', 'gst_percent', 'amenities', 'corpus_fund')
+
+
+def _parse_price_breakup(source, fallback=None):
+    """Read the price breakup fields from a dict (form body or existing row).
+    Missing keys fall back to `fallback` (an existing customer row) then 0.
+    Returns (parts_dict, error_message). parts_dict includes the computed
+    gst_amount and finalized_price."""
+    def _num(key):
+        val = source.get(key)
+        if val is None or (isinstance(val, str) and not val.strip()):
+            val = (fallback or {}).get(key)
+        if val is None or (isinstance(val, str) and not val.strip()):
+            return 0.0
+        try:
+            return float(val)
+        except (ValueError, TypeError):
+            raise ValueError(key)
+    try:
+        base_price = _num('base_price')
+        gst_percent = _num('gst_percent')
+        amenities = _num('amenities')
+        corpus_fund = _num('corpus_fund')
+    except ValueError as e:
+        return None, f'{e.args[0]} must be a number.'
+    if base_price <= 0:
+        return None, 'Base price must be greater than 0.'
+    if not (0 <= gst_percent <= 100):
+        return None, 'GST percent must be between 0 and 100.'
+    if amenities < 0 or corpus_fund < 0:
+        return None, 'Amenities and corpus fund cannot be negative.'
+    gst_amount = round(base_price * gst_percent / 100.0, 2)
+    return {
+        'base_price': base_price,
+        'gst_percent': gst_percent,
+        'gst_amount': gst_amount,
+        'amenities': amenities,
+        'corpus_fund': corpus_fund,
+        'finalized_price': round(base_price + gst_amount + amenities + corpus_fund, 2),
+    }, None
+
+
+def _customer_price_parts(customer):
+    """Breakup of a stored customer row for API responses. Legacy rows
+    without base_price fall back to finalized_price (GST 0)."""
+    parts, _ = _parse_price_breakup(customer or {},
+                                    fallback={'base_price': (customer or {}).get('finalized_price')})
+    if parts is None:
+        return {'base_price': 0.0, 'gst_percent': 0.0, 'gst_amount': 0.0,
+                'amenities': 0.0, 'corpus_fund': 0.0}
+    return parts
+
+
 def _find_customer_for_flat(org_id, venture_id, block, flat):
     """Find the customer record matching a tracker flat selection.
 
@@ -4949,6 +5002,17 @@ def _validate_customer_doc_files(files):
     return None
 
 
+def _customer_flat_floor(flat_no):
+    """Derive the floor number from a flat number (flats are numbered
+    floor*100 + unit: 101 -> 1, 205 -> 2, 1001 -> 10). Returns None when no
+    digits are present."""
+    m = re.search(r'\d+', flat_no or '')
+    if not m:
+        return None
+    n = int(m.group())
+    return n // 100 if n >= 100 else n
+
+
 @app.route('/api/customers')
 @requires_role('admin')
 def api_customers_list():
@@ -4960,11 +5024,15 @@ def api_customers_list():
     try:
         q = supabase.table('customers').select('*').eq('org_id', org_id)
         venture_id = request.args.get('venture_id', '').strip()
+        block = request.args.get('block', '').strip()
+        floor = request.args.get('floor', '').strip()
         status = request.args.get('status', '').strip()
         date_from = request.args.get('date_from', '').strip()
         date_to = request.args.get('date_to', '').strip()
         if venture_id:
             q = q.eq('venture_id', venture_id)
+        if block:
+            q = q.eq('block', block)
         if status:
             q = q.eq('status', status)
         if date_from:
@@ -4973,6 +5041,13 @@ def api_customers_list():
             q = q.lte('created_at', date_to + 'T23:59:59.999999')
         res = q.order('created_at', desc=True).execute()
         customers = res.data or []
+        if floor:
+            try:
+                floor_num = int(floor)
+                customers = [c for c in customers
+                             if _customer_flat_floor(c.get('flat_no')) == floor_num]
+            except ValueError:
+                pass
         search = request.args.get('search', '').strip().lower()
         if search:
             customers = [c for c in customers
@@ -4989,6 +5064,7 @@ def api_customers_list():
             for p in (pay_res.data or []):
                 payments_by_customer.setdefault(p['customer_id'], []).append(p)
         for c in customers:
+            c.update(_customer_price_parts(c))
             pays = payments_by_customer.get(c['id'], [])
             c['total_credit'], c['total_debit'], c['balance'] = _customer_totals(c, pays)
         return jsonify(customers)
@@ -5012,16 +5088,27 @@ def api_customers_create():
     flat_no = form.get('flat_no', '').strip()
     phone_number = form.get('phone_number', '').strip()
     for field, val in (('customer_name', customer_name), ('flat_no', flat_no),
-                       ('finalized_price', form.get('finalized_price', '').strip()),
                        ('phone_number', phone_number)):
         if not val:
             return jsonify({'error': f'{field} is required'}), 400
-    try:
-        finalized_price = float(form.get('finalized_price'))
-        if finalized_price <= 0:
-            return jsonify({'error': 'Finalized price must be greater than 0.'}), 400
-    except (ValueError, TypeError):
-        return jsonify({'error': 'Finalized price must be a number.'}), 400
+    if form.get('base_price', '').strip():
+        # Price breakup: finalized = base + GST + amenities + corpus_fund
+        parts, err = _parse_price_breakup(form)
+        if err:
+            return jsonify({'error': err}), 400
+        finalized_price = parts['finalized_price']
+    else:
+        # Legacy path: finalized price sent directly
+        if not form.get('finalized_price', '').strip():
+            return jsonify({'error': 'base_price is required'}), 400
+        try:
+            finalized_price = float(form.get('finalized_price'))
+            if finalized_price <= 0:
+                return jsonify({'error': 'Finalized price must be greater than 0.'}), 400
+        except (ValueError, TypeError):
+            return jsonify({'error': 'Finalized price must be a number.'}), 400
+        parts = {'base_price': finalized_price, 'gst_percent': 0.0, 'gst_amount': 0.0,
+                 'amenities': 0.0, 'corpus_fund': 0.0, 'finalized_price': finalized_price}
     venture_id = form.get('venture_id', '').strip() or None
     if venture_id:
         allowed = _allowed_ventures(session['user'])
@@ -5042,6 +5129,10 @@ def api_customers_create():
             'customer_name': customer_name,
             'flat_no': flat_no,
             'finalized_price': finalized_price,
+            'base_price': parts['base_price'],
+            'gst_percent': parts['gst_percent'],
+            'amenities': parts['amenities'],
+            'corpus_fund': parts['corpus_fund'],
             'phone_number': phone_number,
             'notes': form.get('notes', ''),
             'created_by': created_by,
@@ -5070,6 +5161,7 @@ def api_customers_create():
             logger.error(f'Error uploading customer document {f.filename}: {e}')
             failed_uploads.append({'file': f.filename, 'error': str(e)})
     customer['total_credit'], customer['total_debit'], customer['balance'] = 0.0, 0.0, round(finalized_price, 2)
+    customer['gst_amount'] = parts['gst_amount']
     return jsonify({
         'success': True,
         'id': customer_id,
@@ -5088,6 +5180,7 @@ def api_customers_detail(customer_id):
     if not customer:
         return jsonify({'error': 'Forbidden'}), 403
     try:
+        customer.update(_customer_price_parts(customer))
         pay_res = supabase.table('customer_payments').select('credit_amount,debit_amount').eq('customer_id', customer_id).eq('is_deleted', False).execute()
         customer['total_credit'], customer['total_debit'], customer['balance'] = _customer_totals(customer, pay_res.data or [])
         doc_res = supabase.table('customer_documents').select('*').eq('customer_id', customer_id).order('created_at', desc=True).execute()
@@ -5108,7 +5201,8 @@ def api_customers_update(customer_id):
         return jsonify({'error': 'Forbidden'}), 403
     body = request.get_json() or {}
     allowed_fields = {}
-    for k in ('customer_name', 'flat_no', 'phone_number', 'finalized_price', 'notes', 'status', 'venture_id', 'block'):
+    for k in ('customer_name', 'flat_no', 'phone_number', 'finalized_price', 'notes', 'status',
+              'venture_id', 'block') + CUSTOMER_PRICE_FIELDS:
         if k in body:
             allowed_fields[k] = body[k]
     if not allowed_fields:
@@ -5117,7 +5211,15 @@ def api_customers_update(customer_id):
         allowed_vents = _allowed_ventures(session['user'])
         if allowed_fields['venture_id'] not in allowed_vents:
             return jsonify({'error': 'Forbidden: venture not in your org'}), 403
-    if 'finalized_price' in allowed_fields:
+    if any(k in body for k in CUSTOMER_PRICE_FIELDS):
+        # Price breakup provided — recompute finalized from merged values
+        # (submitted fields win; missing ones keep the stored value).
+        parts, err = _parse_price_breakup(body, fallback=customer)
+        if err:
+            return jsonify({'error': err}), 400
+        for k in CUSTOMER_PRICE_FIELDS + ('finalized_price',):
+            allowed_fields[k] = parts[k]
+    elif 'finalized_price' in allowed_fields:
         try:
             fp = float(allowed_fields['finalized_price'])
             if fp <= 0:

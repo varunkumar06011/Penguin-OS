@@ -763,8 +763,16 @@ function renderInventoryLocation(container) {
 
     const blockSel = filterBar.querySelector('#inventoryLocBlock');
     const floorSel = filterBar.querySelector('#inventoryLocFloor');
-    if (invVenture && invVenture.blocks) {
-        invVenture.blocks.forEach(b => {
+    const invBlocks = (invVenture && invVenture.blocks) ? invVenture.blocks : [];
+    // Hide the Block filter when the venture has one or no blocks — a single
+    // block means there is nothing to select.
+    if (invBlocks.length < 2) {
+        const grp = blockSel.closest('.pending-filter-group');
+        if (grp) grp.style.display = 'none';
+        inventoryLocBlockFilter = 'all';
+        blockSel.value = 'all';
+    } else {
+        invBlocks.forEach(b => {
             const selected = inventoryLocBlockFilter === b.id ? 'selected' : '';
             blockSel.innerHTML += `<option value="${b.id}" ${selected}>${escapeHtml(b.name || b.id)}</option>`;
         });
@@ -1481,9 +1489,17 @@ function openStockEntryModal(entryId, defaultType) {
 
     // Block & Floor selects (stay as regular selects)
     const blockSel = document.getElementById('stockEntryBlock');
+    const blockField = document.getElementById('stockEntryBlockField');
     blockSel.innerHTML = '<option value="">-- Select Block --</option>';
-    if (invVenture && invVenture.blocks) {
-        invVenture.blocks.forEach(b => {
+    const seBlocks = (invVenture && invVenture.blocks) ? invVenture.blocks : [];
+    // Hide the Block field when the venture has one or no blocks — a single
+    // block means there is nothing to select.
+    if (seBlocks.length < 2) {
+        if (blockField) blockField.style.display = 'none';
+        blockSel.value = '';
+    } else {
+        if (blockField) blockField.style.display = '';
+        seBlocks.forEach(b => {
             blockSel.innerHTML += `<option value="${b.id}">${escapeHtml(b.name || b.id)}</option>`;
         });
     }

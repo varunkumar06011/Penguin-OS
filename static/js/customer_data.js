@@ -10,21 +10,18 @@ var cdDocuments = [];
 var cdSearchQuery = '';
 var cdStatusFilter = '';
 var cdVentureFilter = '';
+var cdBlockFilter = '';
+var cdFloorFilter = '';
 var cdDateFrom = '';
 var cdDateTo = '';
 var cdLedgerModeFilter = 'all';
-var CD_MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB per document
-
-// --- Helpers ---
-
+var CD_MAX_FILE_BYTES = 20 * 1024 * 1024;
 function cdVentureName(ventureId) {
     if (!ventureId) return '';
     if (typeof venturesList === 'undefined') return '';
     var v = venturesList.find(function(x) { return x.id === ventureId; });
     return v ? v.name : '';
 }
-
-// Display label for a flat, including its block when set: "A-101" / "101".
 function cdFlatDisplay(c) {
     var block = (c && c.block) ? String(c.block).trim() : '';
     var flat = (c && c.flat_no) ? String(c.flat_no) : '';
@@ -32,7 +29,7 @@ function cdFlatDisplay(c) {
 }
 
 // Populate a Block dropdown from the selected venture's blocks; hide the
-// field entirely when the venture has no blocks configured.
+// field entirely when the venture has one or no blocks (nothing to select).
 function cdPopulateBlockSelect(ventureId, fieldId, selectId, selectedBlock) {
     var field = document.getElementById(fieldId);
     var sel = document.getElementById(selectId);
@@ -40,7 +37,7 @@ function cdPopulateBlockSelect(ventureId, fieldId, selectId, selectedBlock) {
     var venture = (typeof venturesList !== 'undefined') ? venturesList.find(function(v) { return v.id === ventureId; }) : null;
     var blocks = (venture && venture.blocks) ? venture.blocks : [];
     sel.innerHTML = '<option value="">-- Select Block --</option>';
-    if (!blocks.length) {
+    if (blocks.length < 2) {
         field.style.display = 'none';
         return;
     }
@@ -64,6 +61,34 @@ async function cdEnsureVentures() {
 
 function cdFmtMoney(amount) {
     return '₹' + (Number(amount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
+function cdMoneyVal(id) {
+    var el = document.getElementById(id);
+    var v = el ? parseFloat(el.value) : 0;
+    return isNaN(v) ? 0 : v;
+}
+
+// GST portion of a customer's price: base_price * gst_percent / 100.
+// Uses the backend-computed gst_amount when present.
+function cdCustomerGst(c) {
+    if (c && c.gst_amount != null) return Number(c.gst_amount) || 0;
+    var base = Number(c && c.base_price != null ? c.base_price : (c && c.finalized_price)) || 0;
+    var pct = Number(c && c.gst_percent) || 0;
+    return Math.round(base * pct) / 100;
+}
+
+// Live preview: finalized = base + GST + amenities + corpus fund.
+// prefix is 'cdForm' (create modal) or 'cdDetail' (detail modal).
+function cdUpdatePricePreview(prefix) {
+    var base = cdMoneyVal(prefix + 'BasePrice');
+    var pct = cdMoneyVal(prefix + 'GstPct');
+    var gst = Math.round(base * pct) / 100;
+    var fin = Math.round((base + gst + cdMoneyVal(prefix + 'Amenities') + cdMoneyVal(prefix + 'Corpus')) * 100) / 100;
+    var gstOut = document.getElementById(prefix + 'GstOut');
+    var finOut = document.getElementById(prefix + 'FinalizedOut');
+    if (gstOut) gstOut.textContent = cdFmtMoney(gst);
+    if (finOut) finOut.textContent = cdFmtMoney(fin);
 }
 
 function cdParseError(e) {
@@ -144,6 +169,8 @@ function populateCDVentureFilter() {
     var sel = document.getElementById('cdVentureFilter');
     if (!sel) return;
     var current = sel.value || '';
+    var stored = null;
+    try { stored = localStorage.getItem('cdVentureFilter'); } catch (e) {}
     sel.innerHTML = '<option value="">All Ventures</option>';
     if (typeof venturesList !== 'undefined') {
         venturesList.forEach(function(v) {
@@ -155,22 +182,96 @@ function populateCDVentureFilter() {
     }
     if (current && typeof venturesList !== 'undefined' && venturesList.some(function(v) { return v.id === current; })) {
         sel.value = current;
+    } else if (typeof currentVenture !== 'undefined' && currentVenture && currentVenture.id
+            && typeof venturesList !== 'undefined' && venturesList.some(function(v) { return v.id === currentVenture.id; })) {
+        sel.value = currentVenture.id;
+    } else if (stored !== null && typeof venturesList !== 'undefined'
+            && (stored === '' || venturesList.some(function(v) { return v.id === stored; }))) {
+        sel.value = stored;
+    } else if (typeof venturesList !== 'undefined' && venturesList.length) {
+        sel.value = venturesList[0].id;
     } else {
         sel.value = '';
     }
+    populateCDBlockFilter(sel.value);
+}
+
+// Populate the Block filter from the selected venture's blocks. The group is
+// hidden when no single venture is selected or the venture has one or no
+// blocks (a single block means there is nothing to select).
+function populateCDBlockFilter(ventureId) {
+    var group = document.getElementById('cdBlockFilterGroup');
+    var sel = document.getElementById('cdBlockFilter');
+    if (!group || !sel) return;
+    var venture = (typeof venturesList !== 'undefined') ? venturesList.find(function(v) { return v.id === ventureId; }) : null;
+    var blocks = (venture && venture.blocks) ? venture.blocks : [];
+    sel.innerHTML = '<option value="">All Blocks</option>';
+    if (blocks.length < 2) {
+        group.style.display = 'none';
+        populateCDFloorFilter(ventureId, '');
+        return;
+    }
+    blocks.forEach(function(b) {
+        var o = document.createElement('option');
+        o.value = b.id;
+        o.textContent = b.name || b.id;
+        sel.appendChild(o);
+    });
+    group.style.display = '';
+    populateCDFloorFilter(ventureId, sel.value);
+}
+
+// Populate the Floor filter. Uses the selected block's floor count when a
+// block is chosen, otherwise the max floors across the venture's blocks (or
+// across all ventures when "All Ventures" is selected).
+function populateCDFloorFilter(ventureId, blockId) {
+    var sel = document.getElementById('cdFloorFilter');
+    if (!sel) return;
+    var current = sel.value || '';
+    sel.innerHTML = '<option value="">All Floors</option>';
+    var maxFloors = 0;
+    if (typeof venturesList !== 'undefined') {
+        var venture = ventureId ? venturesList.find(function(v) { return v.id === ventureId; }) : null;
+        if (venture && venture.blocks && venture.blocks.length) {
+            if (blockId) {
+                var blk = venture.blocks.find(function(b) { return b.id === blockId; });
+                maxFloors = blk ? (blk.floors || 0) : 0;
+            } else {
+                venture.blocks.forEach(function(b) { maxFloors = Math.max(maxFloors, b.floors || 0); });
+            }
+        } else if (!ventureId) {
+            venturesList.forEach(function(v) {
+                (v.blocks || []).forEach(function(b) { maxFloors = Math.max(maxFloors, b.floors || 0); });
+            });
+        }
+    }
+    var labels = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th'];
+    for (var i = 1; i <= maxFloors; i++) {
+        var o = document.createElement('option');
+        o.value = i;
+        o.textContent = labels[i - 1] || (i + 'th');
+        sel.appendChild(o);
+    }
+    if (current && parseInt(current) <= maxFloors) sel.value = current;
 }
 
 function cdCollectFilters() {
     var si = document.getElementById('cdSearchInput');
     var sf = document.getElementById('cdStatusFilter');
     var vf = document.getElementById('cdVentureFilter');
+    var bf = document.getElementById('cdBlockFilter');
+    var bfg = document.getElementById('cdBlockFilterGroup');
+    var ff = document.getElementById('cdFloorFilter');
     var df = document.getElementById('cdDateFrom');
     var dt = document.getElementById('cdDateTo');
     cdSearchQuery = si ? si.value.trim() : '';
     cdStatusFilter = sf ? sf.value : '';
     cdVentureFilter = vf ? vf.value : '';
+    cdBlockFilter = (bf && (!bfg || bfg.style.display !== 'none')) ? bf.value : '';
+    cdFloorFilter = ff ? ff.value : '';
     cdDateFrom = df ? df.value : '';
     cdDateTo = dt ? dt.value : '';
+    try { localStorage.setItem('cdVentureFilter', cdVentureFilter); } catch (e) {}
 }
 
 function cdBuildQuery() {
@@ -178,6 +279,8 @@ function cdBuildQuery() {
     if (cdSearchQuery) params.push('search=' + encodeURIComponent(cdSearchQuery));
     if (cdStatusFilter) params.push('status=' + encodeURIComponent(cdStatusFilter));
     if (cdVentureFilter) params.push('venture_id=' + encodeURIComponent(cdVentureFilter));
+    if (cdBlockFilter) params.push('block=' + encodeURIComponent(cdBlockFilter));
+    if (cdFloorFilter) params.push('floor=' + encodeURIComponent(cdFloorFilter));
     if (cdDateFrom) params.push('date_from=' + encodeURIComponent(cdDateFrom));
     if (cdDateTo) params.push('date_to=' + encodeURIComponent(cdDateTo));
     return params.length ? '?' + params.join('&') : '';
@@ -203,20 +306,23 @@ async function loadCustomers() {
 function renderCustomerSummary() {
     var el = document.getElementById('customerSummaryBar');
     if (!el) return;
-    var totalCustomers = cdCustomers.length;
-    var totalValue = 0, totalReceived = 0, totalBalance = 0;
+    var totalCustomers = 0;
+    var totalValue = 0, totalGst = 0, totalReceived = 0, totalBalance = 0;
     cdCustomers.forEach(function(c) {
         if (c.status === 'cancelled') return;
+        totalCustomers++;
         totalValue += parseFloat(c.finalized_price) || 0;
+        totalGst += cdCustomerGst(c);
         totalReceived += c.total_credit || 0;
         totalBalance += c.balance || 0;
     });
-    el.className = 'cp-summary-bar';
+    el.className = 'cp-summary-bar cd-summary-5';
     el.innerHTML =
         '<div class="cp-summary-card"><span class="cp-summary-label">Total Customers</span><span class="cp-summary-value">' + totalCustomers + '</span></div>' +
-        '<div class="cp-summary-card"><span class="cp-summary-label">Total Finalized Value</span><span class="cp-summary-value">' + cdFmtMoney(totalValue) + '</span></div>' +
+        '<div class="cp-summary-card"><span class="cp-summary-label">Total Value</span><span class="cp-summary-value">' + cdFmtMoney(totalValue) + '</span></div>' +
+        '<div class="cp-summary-card"><span class="cp-summary-label">Total GST</span><span class="cp-summary-value">' + cdFmtMoney(totalGst) + '</span></div>' +
         '<div class="cp-summary-card"><span class="cp-summary-label">Total Received</span><span class="cp-summary-value po-fin-paid">' + cdFmtMoney(totalReceived) + '</span></div>' +
-        '<div class="cp-summary-card"><span class="cp-summary-label">Total Balance Due</span><span class="cp-summary-value po-fin-outstanding">' + cdFmtMoney(totalBalance) + '</span></div>';
+        '<div class="cp-summary-card"><span class="cp-summary-label">Balance Due</span><span class="cp-summary-value po-fin-outstanding">' + cdFmtMoney(totalBalance) + '</span></div>';
 }
 
 // --- Customer cards ---
@@ -247,9 +353,9 @@ function renderCustomerCards() {
                     '</div>' +
                 '</div>' +
                 '<div class="cp-card-financials">' +
-                    '<div class="cp-fin-cell"><span class="cp-fin-label">Finalized</span><span class="cp-fin-value">' + cdFmtMoney(c.finalized_price) + '</span></div>' +
-                    '<div class="cp-fin-cell"><span class="cp-fin-label">Received</span><span class="cp-fin-value po-fin-paid">' + cdFmtMoney(c.total_credit) + '</span></div>' +
-                    '<div class="cp-fin-cell"><span class="cp-fin-label">Balance</span><span class="cp-fin-value ' + (balance > 0 ? 'po-fin-outstanding' : 'po-fin-clear') + '">' + (balance > 0 ? cdFmtMoney(balance) : (balance < 0 ? '<span class="cp-fin-suffix">Overpaid by ' + cdFmtMoney(Math.abs(balance)) + '</span>' : '&#10003; Clear')) + '</span></div>' +
+                    '<div class="cp-fin-cell"><span class="cp-fin-label">Finalized</span><span class="cp-fin-value" title="' + cdFmtMoney(c.finalized_price) + '">' + cdFmtMoney(c.finalized_price) + '</span></div>' +
+                    '<div class="cp-fin-cell"><span class="cp-fin-label">Received</span><span class="cp-fin-value po-fin-paid" title="' + cdFmtMoney(c.total_credit) + '">' + cdFmtMoney(c.total_credit) + '</span></div>' +
+                    '<div class="cp-fin-cell"><span class="cp-fin-label">Balance</span><span class="cp-fin-value ' + (balance > 0 ? 'po-fin-outstanding' : 'po-fin-clear') + '" title="' + cdFmtMoney(balance) + '">' + (balance > 0 ? cdFmtMoney(balance) : (balance < 0 ? '<span class="cp-fin-suffix">Overpaid by ' + cdFmtMoney(Math.abs(balance)) + '</span>' : '&#10003; Clear')) + '</span></div>' +
                 '</div>' +
                 (c.notes ? '<div class="cp-card-footer"><span>' + escapeHtml(c.notes) + '</span></div>' : '') +
             '</div>';
@@ -319,10 +425,12 @@ async function restoreCustomer(customerId) {
 // --- New Customer modal ---
 
 async function openCustomerForm() {
-    ['cdFormName', 'cdFormFlat', 'cdFormPrice', 'cdFormPhone', 'cdFormNotes', 'cdFormBlock'].forEach(function(id) {
+    ['cdFormName', 'cdFormFlat', 'cdFormBasePrice', 'cdFormGstPct', 'cdFormAmenities',
+     'cdFormCorpus', 'cdFormPhone', 'cdFormNotes', 'cdFormBlock'].forEach(function(id) {
         var el = document.getElementById(id);
         if (el) el.value = '';
     });
+    cdUpdatePricePreview('cdForm');
     var docs = document.getElementById('cdFormDocs');
     if (docs) docs.value = '';
     var docList = document.getElementById('cdFormDocList');
@@ -372,8 +480,15 @@ async function openCustomerDetail(customerId) {
     if (flatInput) flatInput.value = c.flat_no || '';
     var phoneInput = document.getElementById('cdDetailPhone');
     if (phoneInput) phoneInput.value = c.phone_number || '';
-    var priceInput = document.getElementById('cdDetailPrice');
-    if (priceInput) priceInput.value = c.finalized_price || '';
+    var baseInput = document.getElementById('cdDetailBasePrice');
+    if (baseInput) baseInput.value = c.base_price != null ? c.base_price : (c.finalized_price || '');
+    var gstPctInput = document.getElementById('cdDetailGstPct');
+    if (gstPctInput) gstPctInput.value = c.gst_percent != null ? c.gst_percent : '';
+    var amenInput = document.getElementById('cdDetailAmenities');
+    if (amenInput) amenInput.value = c.amenities != null ? c.amenities : '';
+    var corpusInput = document.getElementById('cdDetailCorpus');
+    if (corpusInput) corpusInput.value = c.corpus_fund != null ? c.corpus_fund : '';
+    cdUpdatePricePreview('cdDetail');
     var statusSel = document.getElementById('cdDetailStatus');
     if (statusSel) statusSel.value = c.status || 'active';
     var notesInput = document.getElementById('cdDetailNotes');
@@ -433,7 +548,7 @@ function renderCustomerDetailSummary() {
             '<div class="cp-fin-cell"><span class="cp-fin-label">Total Debit</span><span class="cp-fin-value">' + cdFmtMoney(c.total_debit) + '</span></div>' +
             '<div class="cp-fin-cell"><span class="cp-fin-label">Balance</span><span class="cp-fin-value ' + (balance > 0 ? 'po-fin-outstanding' : 'po-fin-clear') + '">' + (balance > 0 ? cdFmtMoney(balance) : (balance < 0 ? '<span class="cp-fin-suffix">Overpaid by ' + cdFmtMoney(Math.abs(balance)) + '</span>' : '&#10003; Clear')) + '</span></div>' +
         '</div>' +
-        '<div class="cp-card-footer" style="margin-top:8px;"><span>Phone: ' + escapeHtml(c.phone_number || '—') + '</span><span>Status: ' + cdStatusLabel(c.status) + '</span></div>';
+        '<div class="cp-card-footer" style="margin-top:8px;"><span>Phone: ' + escapeHtml(c.phone_number || '—') + '</span><span>Status: ' + cdStatusLabel(c.status) + '</span><span>GST (' + (Number(c.gst_percent) || 0) + '%): ' + cdFmtMoney(cdCustomerGst(c)) + '</span></div>';
     var cancelBtn = document.getElementById('cdCancelCustomerBtn');
     var restoreBtn = document.getElementById('cdRestoreCustomerBtn');
     var isCancelled = c.status === 'cancelled';
@@ -614,6 +729,23 @@ document.addEventListener('DOMContentLoaded', function() {
         loadCustomers();
     });
 
+    var vfSel = document.getElementById('cdVentureFilter');
+    if (vfSel) vfSel.addEventListener('change', function() {
+        populateCDBlockFilter(this.value);
+    });
+    var bfSel = document.getElementById('cdBlockFilter');
+    if (bfSel) bfSel.addEventListener('change', function() {
+        var vf = document.getElementById('cdVentureFilter');
+        populateCDFloorFilter(vf ? vf.value : '', this.value);
+    });
+
+    ['cdForm', 'cdDetail'].forEach(function(prefix) {
+        ['BasePrice', 'GstPct', 'Amenities', 'Corpus'].forEach(function(suffix) {
+            var el = document.getElementById(prefix + suffix);
+            if (el) el.addEventListener('input', function() { cdUpdatePricePreview(prefix); });
+        });
+    });
+
     var formVentureSel = document.getElementById('cdFormVenture');
     if (formVentureSel) formVentureSel.addEventListener('change', function() {
         cdPopulateBlockSelect(this.value, 'cdFormBlockField', 'cdFormBlock', '');
@@ -648,7 +780,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (saveBtn) saveBtn.addEventListener('click', async function() {
         var customer_name = document.getElementById('cdFormName').value.trim();
         var flat_no = document.getElementById('cdFormFlat').value.trim();
-        var finalized_price = parseFloat(document.getElementById('cdFormPrice').value);
+        var base_price = parseFloat(document.getElementById('cdFormBasePrice').value);
+        var gst_percent = cdMoneyVal('cdFormGstPct');
+        var amenities = cdMoneyVal('cdFormAmenities');
+        var corpus_fund = cdMoneyVal('cdFormCorpus');
         var phone_number = document.getElementById('cdFormPhone').value.trim();
         var venture_id = document.getElementById('cdFormVenture') ? document.getElementById('cdFormVenture').value : '';
         var block = document.getElementById('cdFormBlock') ? document.getElementById('cdFormBlock').value : '';
@@ -657,7 +792,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (!customer_name) { showToast('Please enter customer name', true); return; }
         if (!flat_no) { showToast('Please enter flat no.', true); return; }
-        if (!finalized_price || finalized_price <= 0) { showToast('Please enter a valid finalized price (> 0)', true); return; }
+        if (!base_price || base_price <= 0) { showToast('Please enter a valid base price (> 0)', true); return; }
+        if (gst_percent < 0 || gst_percent > 100) { showToast('GST % must be between 0 and 100', true); return; }
+        if (amenities < 0 || corpus_fund < 0) { showToast('Amenities and corpus fund cannot be negative', true); return; }
         if (!phone_number) { showToast('Please enter phone number', true); return; }
         if (docsInput && docsInput.files.length) {
             var bad = cdOversizedFiles(docsInput.files);
@@ -667,7 +804,10 @@ document.addEventListener('DOMContentLoaded', function() {
         var fd = new FormData();
         fd.append('customer_name', customer_name);
         fd.append('flat_no', flat_no);
-        fd.append('finalized_price', finalized_price);
+        fd.append('base_price', base_price);
+        fd.append('gst_percent', gst_percent);
+        fd.append('amenities', amenities);
+        fd.append('corpus_fund', corpus_fund);
         fd.append('phone_number', phone_number);
         if (venture_id) fd.append('venture_id', venture_id);
         if (block) fd.append('block', block);
@@ -719,7 +859,10 @@ document.addEventListener('DOMContentLoaded', function() {
         var customer_name = document.getElementById('cdDetailName').value.trim();
         var flat_no = document.getElementById('cdDetailFlat').value.trim();
         var phone_number = document.getElementById('cdDetailPhone').value.trim();
-        var finalized_price = parseFloat(document.getElementById('cdDetailPrice').value);
+        var base_price = parseFloat(document.getElementById('cdDetailBasePrice').value);
+        var gst_percent = cdMoneyVal('cdDetailGstPct');
+        var amenities = cdMoneyVal('cdDetailAmenities');
+        var corpus_fund = cdMoneyVal('cdDetailCorpus');
         var status = document.getElementById('cdDetailStatus').value;
         var venture_id = document.getElementById('cdDetailVenture') ? document.getElementById('cdDetailVenture').value : '';
         var block = document.getElementById('cdDetailBlock') ? document.getElementById('cdDetailBlock').value : '';
@@ -727,7 +870,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!customer_name) { showToast('Customer name is required', true); return; }
         if (!flat_no) { showToast('Flat no. is required', true); return; }
         if (!phone_number) { showToast('Phone number is required', true); return; }
-        if (!finalized_price || finalized_price <= 0) { showToast('Finalized price must be greater than 0', true); return; }
+        if (!base_price || base_price <= 0) { showToast('Base price must be greater than 0', true); return; }
+        if (gst_percent < 0 || gst_percent > 100) { showToast('GST % must be between 0 and 100', true); return; }
+        if (amenities < 0 || corpus_fund < 0) { showToast('Amenities and corpus fund cannot be negative', true); return; }
         try {
             var r = await fetch('/api/customers/' + encodeURIComponent(cdDetailCustomer.id), {
                 method: 'PUT',
@@ -736,7 +881,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     customer_name: customer_name,
                     flat_no: flat_no,
                     phone_number: phone_number,
-                    finalized_price: finalized_price,
+                    base_price: base_price,
+                    gst_percent: gst_percent,
+                    amenities: amenities,
+                    corpus_fund: corpus_fund,
                     status: status,
                     venture_id: venture_id || null,
                     block: block || null,

@@ -199,15 +199,22 @@ async function renderInstantReports() {
     function populateBlockSelect(venture) {
         const blockSelect = document.getElementById('irBlockSelect');
         if (!blockSelect) return;
+        const group = blockSelect.closest('.ir-filter-group');
         blockSelect.innerHTML = '<option value="">All Blocks</option>';
-        if (venture && venture.blocks) {
-            venture.blocks.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.id;
-                opt.textContent = b.name || b.id;
-                blockSelect.appendChild(opt);
-            });
+        const blocks = (venture && venture.blocks) ? venture.blocks : [];
+        // Hide the filter when the venture has one or no blocks — a single
+        // block means there is nothing to select.
+        if (blocks.length < 2) {
+            if (group) group.style.display = 'none';
+            return;
         }
+        if (group) group.style.display = '';
+        blocks.forEach(b => {
+            const opt = document.createElement('option');
+            opt.value = b.id;
+            opt.textContent = b.name || b.id;
+            blockSelect.appendChild(opt);
+        });
     }
 
     function populateFloorSelect(venture, blockId) {

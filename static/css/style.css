@@ -8686,6 +8686,9 @@ video {
     margin: 16px 20px;
     box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
+.cp-summary-bar.cd-summary-5 {
+    grid-template-columns: repeat(5, minmax(120px, 1fr));
+}
 .cp-summary-card {
     display: flex;
     flex-direction: column;
@@ -8854,6 +8857,19 @@ video {
 #customerDataPanel .po-cards-grid {
     padding: 0 20px;
 }
+/* Wider cards so the 3 financial cells fit full amounts without ellipsis */
+#customerCardsGrid.po-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr));
+}
+#customerCardsGrid .cp-fin-cell {
+    padding: 10px 10px;
+}
+#customerCardsGrid .cp-fin-label {
+    white-space: nowrap;
+}
+#customerCardsGrid .cp-fin-value {
+    font-size: 0.85rem;
+}
 /* Let modal form fields shrink instead of overflowing the row */
 #customerFormModal .invoice-form-field,
 #customerDetailModal .invoice-form-field {
@@ -8941,6 +8957,7 @@ video {
         grid-template-columns: repeat(2, 1fr);
         margin: 12px 16px;
     }
+    .cp-summary-bar.cd-summary-5 { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
     .cp-panel-header-right {
@@ -8949,6 +8966,7 @@ video {
     }
     .cp-panel-header-right > * { width: 100%; }
     .cp-summary-bar { grid-template-columns: 1fr; margin: 12px; }
+    .cp-summary-bar.cd-summary-5 { grid-template-columns: 1fr; }
     .cp-card-financials { grid-template-columns: 1fr; }
     .cp-fin-cell { border-right: none; border-bottom: 1px solid #e8ecf0; }
     .cp-fin-cell:last-child { border-bottom: none; }

@@ -372,6 +372,14 @@
                     <label>Venture</label>
                     <select id="cdVentureFilter" class="ir-filter-select"><option value="">All Ventures</option></select>
                 </div>
+                <div class="ir-filter-group" id="cdBlockFilterGroup" style="display:none;">
+                    <label>Block</label>
+                    <select id="cdBlockFilter" class="ir-filter-select"><option value="">All Blocks</option></select>
+                </div>
+                <div class="ir-filter-group">
+                    <label>Floor</label>
+                    <select id="cdFloorFilter" class="ir-filter-select"><option value="">All Floors</option></select>
+                </div>
                 <div class="ir-filter-group">
                     <label>Status</label>
                     <select id="cdStatusFilter" class="ir-filter-select">
@@ -1372,7 +1380,7 @@
                 <!-- Stock Out fields -->
                 <div id="stockOutFields" style="display:none;">
                     <div class="invoice-form-row">
-                        <div class="invoice-form-field">
+                        <div class="invoice-form-field" id="stockEntryBlockField">
                             <label>Block</label>
                             <select id="stockEntryBlock"><option value="">-- Select Block --</option></select>
                         </div>
@@ -1806,15 +1814,9 @@
                 </div>
                 <div class="invoice-form-row">
                     <div class="invoice-form-field">
-                        <label>Finalized Price (&#8377;) *</label>
-                        <input type="number" id="cdFormPrice" placeholder="4500000" step="0.01" min="0">
-                    </div>
-                    <div class="invoice-form-field">
                         <label>Phone Number *</label>
                         <input type="tel" id="cdFormPhone" placeholder="98xxxxxxxx">
                     </div>
-                </div>
-                <div class="invoice-form-row">
                     <div class="invoice-form-field">
                         <label>Venture</label>
                         <select id="cdFormVenture"><option value="">-- Select Venture --</option></select>
@@ -1823,6 +1825,29 @@
                         <label>Block</label>
                         <select id="cdFormBlock"><option value="">-- Select Block --</option></select>
                     </div>
+                </div>
+                <div class="invoice-form-row">
+                    <div class="invoice-form-field">
+                        <label>Base Price (&#8377;) *</label>
+                        <input type="number" id="cdFormBasePrice" placeholder="4500000" step="0.01" min="0">
+                    </div>
+                    <div class="invoice-form-field">
+                        <label>GST (%)</label>
+                        <input type="number" id="cdFormGstPct" placeholder="5" step="0.01" min="0" max="100">
+                    </div>
+                </div>
+                <div class="invoice-form-row">
+                    <div class="invoice-form-field">
+                        <label>Amenities (&#8377;) <span style="font-weight:400;color:#9ca3af;">(optional)</span></label>
+                        <input type="number" id="cdFormAmenities" placeholder="0" step="0.01" min="0">
+                    </div>
+                    <div class="invoice-form-field">
+                        <label>Corpus Fund (&#8377;)</label>
+                        <input type="number" id="cdFormCorpus" placeholder="0" step="0.01" min="0">
+                    </div>
+                </div>
+                <div style="margin:-4px 0 12px;font-size:0.85rem;color:#374151;">
+                    GST: <span id="cdFormGstOut">&#8377;0</span> &nbsp;&middot;&nbsp; Finalized Amount: <strong id="cdFormFinalizedOut">&#8377;0</strong>
                 </div>
                 <div class="invoice-form-field" style="margin-bottom:12px;">
                     <label>Notes</label>
@@ -1865,11 +1890,28 @@
                     <input type="text" id="cdDetailPhone" placeholder="Phone number">
                 </div>
             </div>
-            <div class="invoice-form-row" style="margin-bottom:12px;">
+            <div class="invoice-form-row" style="margin-bottom:4px;">
                 <div class="invoice-form-field">
-                    <label>Finalized Price (&#8377;)</label>
-                    <input type="number" id="cdDetailPrice" step="0.01" min="0">
+                    <label>Base Price (&#8377;)</label>
+                    <input type="number" id="cdDetailBasePrice" step="0.01" min="0">
                 </div>
+                <div class="invoice-form-field">
+                    <label>GST (%)</label>
+                    <input type="number" id="cdDetailGstPct" step="0.01" min="0" max="100">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Amenities (&#8377;)</label>
+                    <input type="number" id="cdDetailAmenities" step="0.01" min="0">
+                </div>
+                <div class="invoice-form-field">
+                    <label>Corpus Fund (&#8377;)</label>
+                    <input type="number" id="cdDetailCorpus" step="0.01" min="0">
+                </div>
+            </div>
+            <div style="margin:0 0 12px;font-size:0.85rem;color:#374151;">
+                GST: <span id="cdDetailGstOut">&#8377;0</span> &nbsp;&middot;&nbsp; Finalized Amount: <strong id="cdDetailFinalizedOut">&#8377;0</strong>
+            </div>
+            <div class="invoice-form-row" style="margin-bottom:12px;">
                 <div class="invoice-form-field">
                     <label>Venture</label>
                     <select id="cdDetailVenture"><option value="">-- Select Venture --</option></select>
