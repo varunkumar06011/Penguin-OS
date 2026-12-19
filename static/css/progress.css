@@ -167,3 +167,14 @@ body:has(.pp-overlay.modal) .sidebar-toggle { visibility: hidden; }
     #superStructureContainer .ss-table .cell-btn.green::after { content: 'Completed'; }
     #superStructureContainer .ss-table .history-link { min-height: 32px; font-size: 12px; }
 }
+
+/* Status popup on desktop: a slightly wider box with Material Usage stacked, so nothing is clipped.
+   Phones (768px and narrower) are not affected. */
+@media (min-width: 769px) {
+    #statusPopup .modal-content.popup-small { max-width: 440px; overflow-x: hidden; }
+    #cellUsageSection .invoice-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px !important; margin: 0; }
+    #cellUsageSection .invoice-form-row > * { box-sizing: border-box; width: 100%; min-width: 0; max-width: none !important; min-height: 42px; margin: 0; border-radius: 8px; font-size: 14px !important; }
+    #cellUsageSection .invoice-form-row select,
+    #cellUsageSection .invoice-form-row input { border: 1px solid #cbd2dc; background: #fff; padding: 8px 10px; }
+    #cellUsageSection #usageMaterialSelect { grid-column: 1 / -1; }
+}
