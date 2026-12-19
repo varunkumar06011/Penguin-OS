@@ -80,7 +80,7 @@ class ProgressWorkflow(unittest.TestCase):
         worker.post('/api/progress/comments', json={**LINTEL, 'body': 'Fixed now'})
         fix = self.update(worker, note='corrected', has_photos=True, client_ref='r2')
         self.assertEqual(self.photo(worker, fix['id'], 'p3').status_code, 200)
-        self.assertEqual(sorted(n['kind'] for n in self.alerts(manager)['items']), ['photo', 'reply'])
+        self.assertEqual(sorted(n['kind'] for n in self.alerts(manager)['items']), ['comment', 'photo'])
 
         # Full history is kept.
         detail = self.detail(manager)
@@ -276,6 +276,61 @@ class BeforeMigrations(unittest.TestCase):
         self.assertEqual(manager.get('/api/progress/ready').get_json(), {'ready': False})
         self.assertEqual(manager.get('/site').status_code, 503)
         self.assertEqual(manager.get('/').status_code, 200)
+
+
+class Commenting(unittest.TestCase):
+    setUp = ProgressWorkflow.setUp
+    login = ProgressWorkflow.login
+    alerts = ProgressWorkflow.alerts
+    add = CommentsColumn.add
+    thread = CommentsColumn.thread
+    column = CommentsColumn.column
+
+    def reply(self, client, comment_id, text):
+        return client.post(f'/api/progress/comments/{comment_id}/replies', json={'body': text})
+
+    def test_every_project_user_can_add_edit_and_delete_their_own(self):
+        for name in ('ravi.worker', 'supervisor1', 'nagarjuna', 'boss'):
+            client = self.login(name)
+            res = self.add(client, '*', f'from {name}')
+            self.assertEqual(res.status_code, 200, res.get_json())
+            self.assertTrue(res.get_json()['can_edit'])
+            url = f"/api/progress/comments/{res.get_json()['id']}"
+            self.assertEqual(client.put(url, json={'body': f'edited by {name}'}).status_code, 200)
+        worker = self.login('ravi.worker')
+        column = self.column(worker)['comments']
+        self.assertEqual(len(column), 4)   # added side by side, nothing overwritten
+        self.assertEqual([c['can_edit'] for c in column], [True, False, False, False])
+        self.assertEqual(worker.delete(f"/api/progress/comments/{column[1]['id']}").status_code, 403)
+        self.assertEqual(worker.delete(f"/api/progress/comments/{column[0]['id']}").status_code, 200)
+        self.assertEqual(len(self.column(worker)['comments']), 3)
+
+    def test_replies_thread_and_notify_both_ways(self):
+        manager, worker = self.login('nagarjuna'), self.login('ravi.worker')
+        top = self.add(worker, '102', 'Cement is short').get_json()
+        self.assertEqual(self.alerts(manager)['items'][0]['kind'], 'comment')
+        first = self.reply(manager, top['id'], 'Sending 10 bags').get_json()
+        self.assertEqual((first['parent_id'], first['flat']), (top['id'], '102'))
+        self.assertEqual(self.alerts(worker)['items'][0]['kind'], 'reply')
+        second = self.reply(worker, first['id'], 'Received').get_json()
+        self.assertEqual(second['parent_id'], top['id'])
+        self.assertEqual(len(self.column(manager)['comments']), 3)
+        self.assertEqual(self.reply(manager, top['id'], ' ').status_code, 400)
+
+    def test_deleted_comment_with_replies_leaves_a_placeholder(self):
+        manager, worker = self.login('kawshal'), self.login('ravi.worker')
+        top = self.add(manager, '*', 'Secret text').get_json()
+        self.reply(worker, top['id'], 'Noted')
+        self.assertEqual(manager.delete(f"/api/progress/comments/{top['id']}").status_code, 200)
+        shown = self.thread(worker)['comments']
+        self.assertEqual(sorted(c['deleted'] for c in shown), [False, True])
+        self.assertNotIn('Secret text', str(shown))
+        self.assertEqual(self.reply(worker, top['id'], 'late').status_code, 404)
+
+    def test_replies_respect_project_access(self):
+        top = self.add(self.login('nagarjuna'), '101', 'Only Gateway').get_json()
+        for name in ('suresh.worker', 'outsider'):
+            self.assertEqual(self.reply(self.login(name), top['id'], 'x').status_code, 403)
 
 
 if __name__ == '__main__':

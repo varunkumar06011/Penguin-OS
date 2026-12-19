@@ -145,7 +145,7 @@ def register(app, core):
         return {'id': c['id'], 'body': c['body'], 'author': c['author'], 'author_name': c.get('author_name') or c['author'],
                 'author_role': c['author_role'], 'created_at': c['created_at'], 'edited_at': c.get('edited_at'),
                 'photo_id': c.get('photo_id'), 'flat': flat or c['cell_id'].split('_floor', 1)[-1].split('_')[1],
-                'can_edit': is_manager() and c['author_id'] == str(me()['id'])}
+                'parent_id': c.get('parent_id'), 'deleted': False, 'can_edit': c['author_id'] == str(me()['id'])}
 
     def mark_read(cell_ids):
         for cell_id in cell_ids:
@@ -228,35 +228,46 @@ def register(app, core):
         res = db().table('user_ventures').select('venture_id').eq('user_id', user['id']).execute()
         return venture_id in {r['venture_id'] for r in (res.data or [])}
 
-    def notify(target, kind, snippet, comment_id=None):
-        """kind 'comment': a manager commented -> tell the workers on this item.
-        'reply' / 'photo': a worker responded -> tell managers who commented."""
-        users = {str(u['id']): u for u in org_users()}
-        cell_id = target['cell_id']
-        row = row_cells(target)
-        related = list(row) if target['flat'] == '*' else [cell_id, star_id(target)]
-        comments = live_comments('cell_id', related)
-        if kind == 'comment':
-            updates = in_chunks('progress_updates', 'cell_id', related)
-            ids = {r['author_id'] for r in updates + comments}
-            editors = {(r.get('data') or {}).get('updated_by') for r in in_chunks('cell_data', 'id', related)}
-            ids |= {uid for uid, u in users.items() if u['email'] in editors}
-            ids = {i for i in ids if i in users and users[i]['role'] not in MANAGER_ROLES}
-            if target['flat'] == '*' or not any(users[i]['role'] == 'worker' for i in ids):
-                # An all-flats comment, or no worker has touched this item yet: tell the project's workers.
-                ids |= {i for i, u in users.items() if u['role'] == 'worker' and has_access(u, target['venture_id'])}
-            ids = ids or {i for i, u in users.items() if u['role'] == 'supervisor'}
-        else:
-            ids = {c['author_id'] for c in comments if c['author_role'] in MANAGER_ROLES}
+    def send_notes(ids, target, kind, snippet, users, actor, comment_id=None):
         ids = {i for i in ids if i != str(me()['id']) and i in users and has_access(users[i], target['venture_id'])}
         if not ids:
             return
         now = core['now_ist']().isoformat()
         db().table('progress_notifications').insert([{
             'id': str(uuid.uuid4()), 'user_id': uid, 'kind': kind, 'venture_id': target['venture_id'],
-            'cell_id': cell_id, 'block': target['block'], 'floor': target['floor'], 'flat': target['flat'],
-            'item_id': target['item_id'], 'work_label': target['work_label'], 'actor': me().get('email'),
+            'cell_id': target['cell_id'], 'block': target['block'], 'floor': target['floor'], 'flat': target['flat'],
+            'item_id': target['item_id'], 'work_label': target['work_label'], 'actor': actor,
             'snippet': snippet[:140], 'comment_id': comment_id, 'created_at': now} for uid in ids]).execute()
+
+    def related_cells(target):
+        if target['flat'] == '*':
+            return list(row_cells(target))
+        return [target['cell_id'], star_id(target)]
+
+    def notify(target, kind, snippet):
+        """A worker updated the status or added photos: tell the managers who commented."""
+        users = {str(u['id']): u for u in org_users()}
+        ids = {c['author_id'] for c in live_comments('cell_id', related_cells(target))
+               if c['author_role'] in MANAGER_ROLES}
+        send_notes(ids, target, kind, snippet, users, me().get('email'))
+
+    def notify_comment(target, comment, parent=None):
+        """A new comment or reply: tell everyone taking part in this work item and the people responsible."""
+        users = {str(u['id']): u for u in org_users()}
+        related = related_cells(target)
+        ids = {r['author_id'] for r in in_chunks('progress_updates', 'cell_id', related)
+               + live_comments('cell_id', related)}
+        editors = {(r.get('data') or {}).get('updated_by') for r in in_chunks('cell_data', 'id', related)}
+        ids |= {uid for uid, u in users.items() if u['email'] in editors}
+        if parent:
+            ids.add(parent['author_id'])
+        if not is_manager():
+            ids |= {uid for uid, u in users.items() if u['role'] in MANAGER_ROLES}
+        if target['flat'] == '*' or not any(users[i]['role'] == 'worker' for i in ids if i in users):
+            # An all-flats comment, or no worker has touched this item yet: tell the project's workers.
+            ids |= {uid for uid, u in users.items() if u['role'] == 'worker' and has_access(u, target['venture_id'])}
+        send_notes(ids, target, 'reply' if parent else 'comment', comment['body'], users,
+                   me().get('email'), comment['id'])
 
     # ---------------- route plumbing ----------------
 
@@ -288,11 +299,11 @@ def register(app, core):
     ready_state = {'ok': False}
 
     def tables_ready():
-        """True once migrations 032 and 033 are in the database. Until then the old screens stay as they were."""
+        """True once migrations 032, 033 and 034 are in the database. Until then the old screens stay as they were."""
         if not ready_state['ok']:
             try:
                 for table, columns in (('progress_updates', 'id'), ('progress_photos', 'id'),
-                                       ('progress_comments', 'deleted_at,author_name'),
+                                       ('progress_comments', 'deleted_at,author_name,parent_id'),
                                        ('progress_notifications', 'comment_id')):
                     db().table(table).select(columns).limit(1).execute()
                 ready_state['ok'] = True
@@ -477,20 +488,46 @@ def register(app, core):
                    'author_role': me().get('role'), 'author_name': display_name(),
                    'created_at': core['now_ist']().isoformat()}
         db().table('progress_comments').insert(comment).execute()
-        notify(target, 'comment' if is_manager() else 'reply', text, comment['id'])
+        notify_comment(target, comment)
         return jsonify(public_comment(comment, target['flat']))
 
-    def own_comment(comment_id):
-        """A manager may change only what they wrote, on a project they can still see."""
+    def find_comment(comment_id):
+        """A live comment on a project this user can see."""
         found = db().table('progress_comments').select('*').eq('id', comment_id).is_('deleted_at', 'null').execute().data
         if not found:
             raise BadRequest('Comment not found', 404)
         get_venture(found[0]['venture_id'])
-        if found[0]['author_id'] != str(me()['id']):
-            raise BadRequest('You can only change your own comments', 403)
         return found[0]
 
-    @api('/api/progress/comments/<comment_id>', methods=('PUT',), manager_only=True)
+    def own_comment(comment_id):
+        """Everyone may change only what they wrote."""
+        comment = find_comment(comment_id)
+        if comment['author_id'] != str(me()['id']):
+            raise BadRequest('You can only change your own comments', 403)
+        return comment
+
+    @api('/api/progress/comments/<comment_id>/replies', methods=('POST',))
+    def reply_comment(comment_id):
+        parent = find_comment(comment_id)
+        text = str(body().get('body') or '').strip()[:MAX_TEXT]
+        if not text:
+            raise BadRequest('Comment is empty')
+        venture_id = parent['venture_id']
+        block, rest = parent['cell_id'][len(venture_id) + 1:].split('_floor', 1)
+        floor, flat, item_id = rest.split('_', 2)
+        target = resolve_target({'venture_id': venture_id, 'block': block, 'floor': floor, 'flat': flat,
+                                 'item_id': item_id}, allow_all=True)
+        # One level of threading: a reply to a reply joins the same conversation.
+        comment = {'id': str(uuid.uuid4()), 'venture_id': venture_id, 'cell_id': parent['cell_id'],
+                   'update_id': None, 'photo_id': None, 'parent_id': parent.get('parent_id') or parent['id'],
+                   'body': text, 'author_id': str(me()['id']), 'author': me().get('email'),
+                   'author_role': me().get('role'), 'author_name': display_name(),
+                   'created_at': core['now_ist']().isoformat()}
+        db().table('progress_comments').insert(comment).execute()
+        notify_comment(target, comment, parent)
+        return jsonify(public_comment(comment, flat))
+
+    @api('/api/progress/comments/<comment_id>', methods=('PUT',))
     def edit_comment(comment_id):
         own_comment(comment_id)
         text = str(body().get('body') or '').strip()[:MAX_TEXT]
@@ -501,7 +538,7 @@ def register(app, core):
         db().table('progress_notifications').update({'snippet': text[:140]}).eq('comment_id', comment_id).execute()
         return jsonify({'success': True})
 
-    @api('/api/progress/comments/<comment_id>', methods=('DELETE',), manager_only=True)
+    @api('/api/progress/comments/<comment_id>', methods=('DELETE',))
     def delete_comment(comment_id):
         own_comment(comment_id)
         db().table('progress_comments').update({'deleted_at': core['now_ist']().isoformat()}).eq('id', comment_id).execute()
@@ -547,8 +584,14 @@ def register(app, core):
             if data.get('remarks') or photos:
                 remarks.append({'flat': cells[row['id']], 'text': data.get('remarks') or '', 'photos': [p for p in photos if p]})
         mark_read(list(cells))
+        # A deleted comment that still has replies stays as an empty placeholder above them.
+        answered = {c.get('parent_id') for c in comments} - {None} - {c['id'] for c in comments}
+        gone = [{'id': c['id'], 'deleted': True, 'parent_id': None, 'created_at': c['created_at'],
+                 'flat': cells[c['cell_id']]} for c in in_chunks('progress_comments', 'id', answered)]
+        shown = sorted([public_comment(c, cells[c['cell_id']]) for c in comments] + gone,
+                       key=lambda c: c['created_at'], reverse=True)
         return jsonify({'target': target, 'flats': [f for f in cells.values() if f != '*'],
-                        'comments': [public_comment(c, cells[c['cell_id']]) for c in comments],
+                        'comments': shown,
                         'unread': [n['comment_id'] for n in unread if n.get('comment_id')],
                         'remarks': sorted(remarks, key=lambda r: r['flat'])})
 

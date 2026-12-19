@@ -95,7 +95,7 @@ function decorateComments() {
         if (old && old.dataset.signature === signature) return;
         const box = h('div', { class: 'pp-cm-box', 'data-signature': signature },
             window.PP.commentSummary({
-                comments, unread, canAdd: isManager,
+                comments, unread, canAdd: true,
                 onView: () => showThread(found.item_id),
                 onAdd: () => showThread(found.item_id, { add: true, flat: mobile ? found.flat : '*' })
             }),
@@ -167,8 +167,21 @@ async function openAlerts() {
     document.body.appendChild(overlay);
 }
 
+/* Comments replace typing remarks. What was already written stays visible, read-only. */
+function retireRemarks() {
+    document.body.classList.add('pp-comments-on');
+    const box = document.getElementById('remarksTextarea');
+    if (!box) return;
+    box.readOnly = true;
+    box.placeholder = 'No earlier remarks. Use the Comments column to add a comment.';
+    if (box.previousElementSibling) box.previousElementSibling.textContent = 'Earlier remarks';
+    const save = document.getElementById('saveRemarksBtn');
+    if (save) save.textContent = 'Save Photos';
+}
+
 function start() {
     ready = true;
+    retireRemarks();
     document.body.appendChild(bell);
     pollAlerts();
     setInterval(() => { pollAlerts(); if (!window.PP.isOpen) refresh(); }, 30000);

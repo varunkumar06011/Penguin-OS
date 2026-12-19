@@ -78,7 +78,7 @@ async function renderAdd(seq) {
             h('span', {}, t(item.label),
                 info.photos ? h('small', {}, `📷 ${info.photos}`) : null),
             chip(info.color)),
-            window.PP.commentSummary({ comments, unread, canAdd: boot.is_manager, onView: () => thread(), onAdd: () => thread({ add: true }) }));
+            window.PP.commentSummary({ comments, unread, canAdd: true, onView: () => thread(), onAdd: () => thread({ add: true }) }));
     });
 
     main.replaceChildren(top,

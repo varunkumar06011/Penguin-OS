@@ -23,7 +23,7 @@ const TE = {
     'Mark all read': 'అన్నీ చదివినట్లు', 'No notifications': 'నోటిఫికేషన్లు లేవు', 'commented': 'కామెంట్ చేశారు', 'replied': 'జవాబిచ్చారు', 'added photos': 'ఫోటోలు పంపారు',
     'photos': 'ఫోటోలు', 'comments': 'కామెంట్స్', 'Comments': 'కామెంట్స్', 'Add Comment': 'కామెంట్ చేర్చు', 'View All': 'అన్నీ చూడు',
     'All flats': 'అన్ని ఫ్లాట్లు', 'Edit': 'సవరించు', 'Delete': 'తొలగించు', 'Save': 'సేవ్', 'edited': 'సవరించారు', 'Reply': 'జవాబు', 'Write a comment': 'కామెంట్ రాయండి',
-    'Delete this comment?': 'ఈ కామెంట్ తొలగించాలా?', 'Earlier remarks': 'పాత రిమార్కులు', 'No projects assigned to you. Ask your manager.': 'మీకు ఏ ప్రాజెక్ట్ కేటాయించలేదు. మీ మేనేజర్‌ను అడగండి.',
+    'Comment deleted': 'కామెంట్ తొలగించబడింది', 'Delete this comment?': 'ఈ కామెంట్ తొలగించాలా?', 'Earlier remarks': 'పాత రిమార్కులు', 'No projects assigned to you. Ask your manager.': 'మీకు ఏ ప్రాజెక్ట్ కేటాయించలేదు. మీ మేనేజర్‌ను అడగండి.',
     'Dashboard': 'డాష్‌బోర్డ్', 'Sign out': 'సైన్ అవుట్', 'Common area': 'కామన్ ఏరియా',
     'Civil Work': 'సివిల్ పని', 'Electrical & Plumbing': 'ఎలక్ట్రికల్ & ప్లంబింగ్', 'Ceiling': 'సీలింగ్', 'Painting': 'పెయింటింగ్', 'Flooring': 'ఫ్లోరింగ్', 'Corridors': 'కారిడార్లు', 'Elevation Work': 'ఎలివేషన్ పని',
     'Brick work': 'ఇటుక పని', 'Lintel': 'లింటెల్', 'Mesh': 'మెష్', 'Plaster': 'ప్లాస్టర్', 'Wiring': 'వైరింగ్', 'Electrical pipe': 'ఎలక్ట్రికల్ పైప్', 'Primer': 'ప్రైమర్', 'Tile Laying': 'టైల్స్ వేయడం', 'Tile Cutting': 'టైల్స్ కటింగ్', 'Lift': 'లిఫ్ట్', 'Cupboards': 'కప్‌బోర్డులు', 'Connections': 'కనెక్షన్లు'
@@ -123,39 +123,66 @@ const initials = (name) => String(name || '?').split(/[\s._@-]+/).filter(Boolean
 const flatLabel = (flat) => (flat === '*' ? t('All flats') : `${t('Flat')} ${flat}`);
 const avatar = (name) => h('span', { class: 'pp-avatar', 'aria-hidden': 'true' }, initials(name));
 
-/* One comment with author, time and, for the manager who wrote it, edit/delete. */
+/* One comment with author and time. Anyone can reply; only the writer can edit or delete. */
 function commentCard(c, after, extra) {
+    if (c.deleted) return h('div', { class: 'pp-comment pp-gone', 'data-id': c.id }, h('p', { class: 'pp-muted' }, t('Comment deleted')));
     const text = h('p', {}, c.body);
     const card = h('div', { class: 'pp-comment' + (MANAGERS.includes(c.author_role) ? ' pp-from-manager' : '') + (extra && extra.unread ? ' pp-is-unread' : ''), 'data-id': c.id },
         h('div', { class: 'pp-comment-head' }, avatar(c.author_name),
             h('div', {}, h('strong', {}, c.author_name), h('div', { class: 'pp-muted' }, when(c.created_at) + (c.edited_at ? ` · ${t('edited')}` : ''))),
             h('span', { class: 'pp-tag' }, flatLabel(c.flat))),
         extra && extra.image, text);
+    const actions = h('div', { class: 'pp-row pp-actions' });
     const run = async (request) => {
         try { await request(); await after(); } catch (e) { toast(e.message, true); }
     };
+    /* A small inline box used for both replying and editing. */
+    const compose = (value, label, submit, replace) => {
+        const box = h('textarea', { class: 'pp-reply', rows: 2, maxlength: 1000, placeholder: t('Write a comment or reply') });
+        box.value = value;
+        const save = h('button', {
+            type: 'button', class: 'pp-btn pp-orange pp-save', onclick: async () => {
+                if (!box.value.trim()) return;
+                save.disabled = true;
+                await run(() => submit(box.value));
+                save.disabled = false;
+            }
+        }, t(label));
+        const form = h('div', {}, box, h('div', { class: 'pp-row' }, save,
+            h('button', { type: 'button', class: 'pp-btn', onclick: () => { if (replace) form.replaceWith(replace); else form.remove(); actions.hidden = false; } }, t('Cancel'))));
+        if (replace) replace.replaceWith(form); else card.appendChild(form);
+        actions.hidden = true;
+        box.focus();
+    };
+    actions.appendChild(h('button', {
+        type: 'button', class: 'pp-link pp-reply-btn',
+        onclick: () => compose('', 'Reply', (body) => api(`/api/progress/comments/${c.id}/replies`, { body }))
+    }, t('Reply')));
     if (c.can_edit) {
-        const actions = h('div', { class: 'pp-row' },
-            h('button', {
-                type: 'button', class: 'pp-link pp-edit', onclick: () => {
-                    const box = h('textarea', { class: 'pp-reply', rows: 2, maxlength: 1000 });
-                    box.value = c.body;
-                    const form = h('div', {}, box, h('div', { class: 'pp-row' },
-                        h('button', { type: 'button', class: 'pp-btn pp-orange pp-save', onclick: () => run(() => api(`/api/progress/comments/${c.id}`, { body: box.value }, 'PUT')) }, t('Save')),
-                        h('button', { type: 'button', class: 'pp-btn', onclick: () => { form.replaceWith(text); actions.hidden = false; } }, t('Cancel'))));
-                    text.replaceWith(form);
-                    actions.hidden = true;
-                    box.focus();
-                }
-            }, t('Edit')),
-            h('button', {
-                type: 'button', class: 'pp-link pp-delete', onclick: () => {
-                    if (window.confirm(t('Delete this comment?'))) run(() => api(`/api/progress/comments/${c.id}`, undefined, 'DELETE'));
-                }
-            }, t('Delete')));
-        card.appendChild(actions);
+        actions.appendChild(h('button', {
+            type: 'button', class: 'pp-link pp-edit',
+            onclick: () => compose(c.body, 'Save', (body) => api(`/api/progress/comments/${c.id}`, { body }, 'PUT'), text)
+        }, t('Edit')));
+        actions.appendChild(h('button', {
+            type: 'button', class: 'pp-link pp-delete', onclick: () => {
+                if (window.confirm(t('Delete this comment?'))) run(() => api(`/api/progress/comments/${c.id}`, undefined, 'DELETE'));
+            }
+        }, t('Delete')));
     }
+    card.appendChild(actions);
     return card;
+}
+
+/* Conversations: each comment followed by its replies, oldest reply first. */
+function commentList(comments, after, extraOf) {
+    const ids = new Set(comments.map((c) => c.id));
+    const isReply = (c) => c.parent_id && ids.has(c.parent_id);
+    return comments.filter((c) => !isReply(c)).map((top) => {
+        const replies = comments.filter((c) => isReply(c) && c.parent_id === top.id)
+            .sort((a, b) => a.created_at.localeCompare(b.created_at));
+        return h('div', { class: 'pp-thread' }, commentCard(top, after, extraOf && extraOf(top)),
+            replies.length ? h('div', { class: 'pp-replies' }, replies.map((r) => commentCard(r, after, extraOf && extraOf(r)))) : null);
+    });
 }
 
 /* Compact view of a work item's comments for the Comments column. */
@@ -189,7 +216,7 @@ function renderThread() {
     const select = h('select', { class: 'pp-flat-select', 'aria-label': t('Flat') },
         h('option', { value: '*' }, t('All flats')), data.flats.map((f) => h('option', { value: f }, flatLabel(f))));
     select.value = opts.flat || '*';
-    const text = h('textarea', { class: 'pp-reply', rows: 3, maxlength: 1000, placeholder: t(opts.isManager ? 'Write a comment' : 'Write a comment or reply') });
+    const text = h('textarea', { class: 'pp-reply', rows: 3, maxlength: 1000, placeholder: t('Write a comment') });
     const send = h('button', {
         type: 'button', class: 'pp-btn pp-orange pp-send-comment', onclick: async () => {
             if (!text.value.trim()) return;
@@ -199,11 +226,11 @@ function renderThread() {
                 await after();
             } catch (e) { toast(e.message, true); send.disabled = false; }
         }
-    }, t(opts.isManager ? 'Add Comment' : 'Reply'));
+    }, t('Add Comment'));
     body.replaceChildren(
         h('section', { class: 'pp-section' }, select, text, send),
-        h('section', { class: 'pp-section pp-comments' }, h('h4', {}, `${t('Comments')} (${data.comments.length})`),
-            data.comments.length ? data.comments.map((c) => commentCard(c, after, { unread: current.unread.has(c.id) }))
+        h('section', { class: 'pp-section pp-comments' }, h('h4', {}, `${t('Comments')} (${data.comments.filter((c) => !c.deleted).length})`),
+            data.comments.length ? commentList(data.comments, after, (c) => ({ unread: current.unread.has(c.id) }))
                 : h('p', { class: 'pp-muted' }, t('No comments yet'))));
     if (data.remarks.length) {
         body.appendChild(h('section', { class: 'pp-section pp-remarks-old' }, h('h4', {}, t('Earlier remarks')),
@@ -418,7 +445,7 @@ function commentsSection() {
     const about = current.about;
     return h('section', { class: 'pp-section pp-comments' },
         h('h4', {}, t('Comments')),
-        comments.length ? comments.map((c) => commentCard(c, async () => { await reload(); await changed({}); }, {
+        comments.length ? commentList(comments, async () => { await reload(); await changed({}); }, (c) => ({
             image: c.photo_id && photoUrl[c.photo_id] ? h('img', { class: 'pp-about-img', src: photoUrl[c.photo_id], alt: '', onclick: () => lightbox(photoUrl[c.photo_id]) }) : null
         })) : h('p', { class: 'pp-muted' }, t('No comments yet')),
         about && h('div', { class: 'pp-about' },

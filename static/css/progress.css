@@ -178,3 +178,14 @@ body:has(.pp-overlay.modal) .sidebar-toggle { visibility: hidden; }
     #cellUsageSection .invoice-form-row input { border: 1px solid #cbd2dc; background: #fff; padding: 8px 10px; }
     #cellUsageSection #usageMaterialSelect { grid-column: 1 / -1; }
 }
+
+/* Replies sit indented under their comment. */
+.pp-thread { margin-bottom: 10px; }
+.pp-thread .pp-comment { margin-bottom: 6px; }
+.pp-replies { margin-left: 18px; padding-left: 10px; border-left: 2px solid #f0d2b4; }
+.pp-actions { gap: 10px; }
+.pp-gone { background: #f6f7f9; }
+@media (max-width: 768px) {
+    .pp-replies { margin-left: 8px; padding-left: 8px; }
+    body.pp-comments-on #workViewContainer .mobile-remarks-btn::after { content: ' Photos'; }
+}

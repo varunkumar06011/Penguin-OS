@@ -1,0 +1,124 @@
+/* Gateway Work View redesign. Appearance only, and every rule is limited to the tracker page. */
+#trackerView { --wv-ink: #16181d; --wv-orange: var(--accent-primary, #e8731a); --wv-line: #e6e8ec; --wv-soft: #f7f8fa; background: #f3f4f6; }
+
+/* ---------- header ---------- */
+#trackerView .venture-header { padding: 12px 20px; background: #fff; gap: 14px; }
+#trackerView .venture-title { font-size: 1.35rem; font-weight: 800; color: var(--wv-ink); letter-spacing: 0.3px; }
+
+/* ---------- phase / floor / view selection ---------- */
+#trackerView .block-tabs, #trackerView .floor-tabs { align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px; background: #fff; border: 0; }
+#trackerView .block-tabs::before, #trackerView .floor-tabs::before { width: 56px; flex: 0 0 auto; font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #6b7280; }
+#trackerView .block-tabs::before { content: 'Phase'; }
+#trackerView .floor-tabs::before { content: 'Floor'; }
+#trackerView .floor-tabs { border-bottom: 1px solid var(--wv-line); }
+#trackerView .block-tab, #trackerView .floor-tab {
+    min-height: 40px; padding: 8px 20px; border-radius: 10px; border: 2px solid var(--wv-line);
+    background: #fff; color: var(--wv-ink); font-size: 15px; font-weight: 700; box-shadow: none;
+}
+#trackerView .block-tab:hover, #trackerView .floor-tab:hover { border-color: var(--wv-orange); background: #fff6ee; color: var(--wv-ink); }
+#trackerView .block-tab.active { background: var(--wv-ink); border-color: var(--wv-ink); color: #fff; }
+#trackerView .floor-tab.active { background: var(--wv-orange); border-color: var(--wv-orange); color: #fff; box-shadow: 0 3px 10px rgba(232,115,26,0.35); }
+
+#trackerView .controls-sticky { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--wv-line); }
+#trackerView .controls-sticky .view-toggle, #trackerView .controls-sticky .legend { padding: 0; margin: 0; border: 0; background: none; }
+#trackerView .view-toggle { display: inline-flex; gap: 4px; padding: 4px !important; background: #eef0f3 !important; border-radius: 12px; }
+#trackerView .view-tab { min-height: 36px; padding: 7px 18px; border: 0; border-radius: 9px; font-size: 14px; font-weight: 700; background: transparent; color: #4b5563; }
+#trackerView .view-tab.active { background: var(--wv-ink); color: #fff; }
+#trackerView .legend { gap: 6px 16px; flex-wrap: wrap; font-size: 13px; font-weight: 600; color: #4b5563; }
+#trackerView #bulkStickyBar { justify-content: flex-end; padding: 6px 20px; border-bottom: 1px solid var(--wv-line); }
+
+/* ---------- category filter chips ---------- */
+#trackerView .category-chip-bar { padding: 10px 12px !important; margin-bottom: 14px; border: 1px solid var(--wv-line) !important; border-radius: 12px; }
+#trackerView .category-chip { min-height: 34px; padding: 6px 16px !important; border-radius: 99px !important; font-size: 13px !important; font-weight: 700; }
+
+/* ---------- category sections ---------- */
+#trackerView #workViewContainer { padding: 14px 20px 32px; }
+#trackerView #workViewContainer .work-view-section { margin-bottom: 18px; border: 1px solid var(--wv-line); border-radius: 12px; box-shadow: 0 2px 10px rgba(16,24,40,0.06); }
+#trackerView .work-view-section .section-header {
+    display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 16px;
+    background: var(--wv-ink); border-bottom: 3px solid var(--wv-orange); border-radius: 11px 11px 0 0; font-size: 15px; letter-spacing: 0.8px;
+}
+#trackerView .wv-toggle { order: -1; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; background: transparent; color: #fff; font-size: 11px; cursor: pointer; }
+#trackerView .wv-toggle::before { content: '\25BC'; }
+#trackerView .wv-collapsed .wv-toggle::before { content: '\25B6'; }
+#trackerView .wv-collapsible > .section-header { cursor: pointer; }
+#trackerView .wv-count { margin-left: auto; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #c7cbd1; }
+#trackerView .work-view-section.wv-collapsed .grid-container { display: none; }
+#trackerView .work-view-section.wv-collapsed .section-header { border-radius: 11px; }
+
+/* ---------- table ---------- */
+#trackerView #workViewContainer .grid-container { border-radius: 0 0 11px 11px; }
+#trackerView #workViewContainer .tracker-table { table-layout: fixed; width: 100%; min-width: calc(452px + var(--wv-flats, 6) * 82px); border-collapse: separate; border-spacing: 0; }
+#trackerView #workViewContainer .tracker-table th,
+#trackerView #workViewContainer .tracker-table td { border: 0; border-bottom: 1px solid var(--wv-line); border-right: 1px solid #f0f1f4; padding: 10px 6px; }
+#trackerView #workViewContainer .tracker-table thead th { background: var(--wv-soft); color: var(--wv-ink); font-size: 14px; font-weight: 800; padding: 12px 6px; border-bottom: 2px solid #d6d9df; }
+#trackerView #workViewContainer .tracker-table thead th:first-child { width: 52px !important; }
+#trackerView #workViewContainer .tracker-table thead th:nth-child(2) { width: 208px; min-width: 0; text-align: left; padding-left: 14px; }
+#trackerView #workViewContainer .tracker-table thead th.remarks-col { width: 260px; min-width: 0; }
+#trackerView #workViewContainer .tracker-table tbody tr:nth-child(even) td { background: #fbfbfc; }
+#trackerView #workViewContainer .tracker-table tbody tr:hover td { background: #fff8f1; }
+#trackerView #workViewContainer .tracker-table td:first-child { color: #6b7280; font-size: 13px; font-weight: 700; }
+#trackerView #workViewContainer .tracker-table .work-cell { font-size: 15px; font-weight: 700; color: var(--wv-ink); line-height: 1.35; padding-left: 14px; overflow-wrap: anywhere; }
+#trackerView #workViewContainer .tracker-table .remarks-cell { min-width: 0; max-width: none; white-space: normal; overflow: visible; font-size: 13px; line-height: 1.4; padding: 10px; }
+#trackerView #workViewContainer .tracker-table .cell-btn { width: 100%; min-width: 0; max-width: 112px; min-height: 36px; padding: 6px 4px; border-radius: 8px; font-size: 12px; }
+#trackerView #workViewContainer .tracker-table .cell-btn:hover { transform: none; filter: brightness(1.06); }
+#trackerView #workViewContainer .tracker-table .cell-btn.bulk-selected { transform: scale(0.92); }
+#trackerView #workViewContainer .history-link { font-size: 12px; color: #6b7280; }
+#trackerView #workViewContainer .pp-cm-who { font-size: 13px; }
+#trackerView #workViewContainer .pp-cm-text { font-size: 13px; }
+#trackerView #workViewContainer .pp-cm-main .pp-muted { font-size: 11px; }
+#trackerView #workViewContainer .pp-cm-add { min-height: 30px; padding: 4px 14px; font-size: 12px; }
+#trackerView #workViewContainer .pp-cm .pp-link { font-size: 12px; }
+
+/* Desktop and tablet: header row stays put, and S.No + Work Description stay while scrolling sideways. */
+@media (min-width: 769px) {
+    /* workview.js adds wv-scroll only when a table is wider than its card. */
+    #trackerView #workViewContainer .work-view-section:not(.wv-scroll) .grid-container { overflow: visible; }
+    #trackerView #workViewContainer .work-view-section:not(.wv-scroll) .tracker-table thead th { top: var(--wv-head-top, 92px); }
+    #trackerView #workViewContainer .work-view-section.wv-scroll .grid-container { overflow: auto; max-height: calc(100vh - 140px); }
+    #trackerView #workViewContainer .wv-scroll .tracker-table .cell-btn { font-size: 11px; padding: 6px 1px; white-space: nowrap; }
+    #trackerView #workViewContainer .wv-scroll .tracker-table td:first-child,
+    #trackerView #workViewContainer .wv-scroll .tracker-table thead th:first-child { position: sticky; left: 0; z-index: 2; background: var(--wv-soft); }
+    #trackerView #workViewContainer .wv-scroll .tracker-table td.work-cell,
+    #trackerView #workViewContainer .wv-scroll .tracker-table thead th:nth-child(2) { position: sticky; left: 52px; z-index: 2; background: #fff; box-shadow: 4px 0 6px -4px rgba(16,24,40,0.18); }
+    #trackerView #workViewContainer .wv-scroll .tracker-table thead th:first-child,
+    #trackerView #workViewContainer .wv-scroll .tracker-table thead th:nth-child(2) { z-index: 92; top: 0; background: var(--wv-soft); }
+}
+@media (min-width: 769px) and (max-width: 1500px) {
+    #trackerView #workViewContainer .tracker-table { min-width: calc(452px + var(--wv-flats, 6) * 82px); }
+    #trackerView #workViewContainer .tracker-table thead th:nth-child(2) { width: 180px; }
+    #trackerView #workViewContainer { padding-left: 14px; padding-right: 14px; }
+    #trackerView #workViewContainer .tracker-table thead th.remarks-col { width: 220px; }
+    #trackerView #workViewContainer .tracker-table .work-cell { font-size: 14px; }
+}
+
+/* ---------- Super Structure ---------- */
+#trackerView #superStructureContainer { padding: 14px 20px 32px; }
+#trackerView #superStructureContainer .ss-table .work-cell { font-size: 15px; font-weight: 600; }
+#trackerView #superStructureContainer .ss-table td { padding: 10px 8px; }
+@media (min-width: 769px) {
+    #trackerView #superStructureContainer .ss-table { width: 100%; }
+    #trackerView #superStructureContainer .ss-table th.ss-status-col { width: 140px; min-width: 140px; }
+    #trackerView #superStructureContainer .ss-table .work-cell { text-align: left; padding-left: 16px; }
+    #trackerView #superStructureContainer .ss-table .history-link { white-space: nowrap; font-size: 12px; }
+}
+
+/* ---------- phones: flat-wise cards ---------- */
+@media (max-width: 768px) {
+    #trackerView .venture-header { padding: 10px 12px; }
+    #trackerView .venture-title { font-size: 1.15rem; }
+    #trackerView .block-tabs, #trackerView .floor-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 6px 12px; }
+    #trackerView .block-tabs::before, #trackerView .floor-tabs::before { width: 44px; }
+    #trackerView .block-tab, #trackerView .floor-tab { flex: 0 0 auto; min-height: 44px; padding: 8px 16px; font-size: 14px; white-space: nowrap; }
+    #trackerView .controls-sticky { padding: 8px 12px; gap: 8px; }
+    #trackerView .view-toggle { display: flex; width: 100%; }
+    #trackerView .view-tab { flex: 1; min-height: 42px; }
+    #trackerView .legend { font-size: 12px; justify-content: center; width: 100%; }
+    #trackerView #workViewContainer { padding: 0 10px 90px; }
+    #trackerView #superStructureContainer { padding: 10px; }
+    #trackerView #workViewContainer .mobile-category-section { margin-bottom: 14px; }
+    #trackerView .mobile-category-header { display: flex; align-items: center; gap: 10px; min-height: 52px; cursor: pointer; }
+    #trackerView .mobile-category-header .wv-toggle { border-color: rgba(128,128,128,0.45); color: inherit; }
+    #trackerView .mobile-category-section.wv-collapsed > .mobile-work-row,
+    #trackerView .mobile-category-section.wv-collapsed > .mobile-add-item-btn { display: none !important; }
+}
