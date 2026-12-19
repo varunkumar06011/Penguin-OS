@@ -252,6 +252,13 @@ def register(app, core):
         send_notes(ids, target, kind, snippet, users, me().get('email'))
 
     def notify_comment(target, comment, parent=None):
+        """The comment is already saved: a failed alert must not report it as failed."""
+        try:
+            alert_participants(target, comment, parent)
+        except Exception:
+            core['logger'].exception('Comment saved, but its alerts were not sent')
+
+    def alert_participants(target, comment, parent=None):
         """A new comment or reply: tell everyone taking part in this work item and the people responsible."""
         users = {str(u['id']): u for u in org_users()}
         related = related_cells(target)
@@ -285,8 +292,11 @@ def register(app, core):
                     return f(**kwargs)
                 except BadRequest as e:
                     return jsonify({'error': str(e)}), e.status
-                except Exception:
+                except Exception as e:
                     core['logger'].exception(f'Progress API error on {request.path}')
+                    if 'row-level security' in str(e):   # the server is not using the service_role key
+                        return jsonify({'error': 'Not saved: the database refused the server. Set SUPABASE_SERVICE_KEY '
+                                                 'to the Supabase service_role key, then redeploy.'}), 500
                     return jsonify({'error': 'Something went wrong. Please try again.'}), 500
             app.add_url_rule(rule, endpoint=f'progress_{f.__name__}', view_func=view, methods=list(methods))
             return view
