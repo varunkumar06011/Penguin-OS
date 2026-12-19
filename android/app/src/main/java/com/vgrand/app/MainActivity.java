@@ -10,6 +10,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
 import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
+import android.provider.MediaStore;
+import android.content.ContentValues;
 import android.view.KeyEvent;
 import android.view.View;
 import java.io.BufferedReader;
@@ -20,6 +23,9 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    private static final int FILE_REQUEST = 41;
+    private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraUri;
     private static final String GITHUB_API = "https://api.github.com/repos/varunkumar06011/Penguin-OS/releases/latest";
     private static final String CURRENT_VERSION = "v1.0.5";
 
@@ -50,7 +56,34 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
 
         // Allow JS dialogs (alert, confirm, prompt) to work in WebView
-        webView.setWebChromeClient(new WebChromeClient());
+        // onShowFileChooser is required for <input type="file"> (photo uploads).
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    Intent pick = params.createIntent();
+                    pick.setType("image/*");
+                    pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    if (params.isCaptureEnabled()) {
+                        pick = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                        pick.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                        pick.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    } else {
+                        cameraUri = null;
+                    }
+                    startActivityForResult(pick, FILE_REQUEST);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -105,6 +138,28 @@ public class MainActivity extends Activity {
         }
 
         checkForUpdate();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != FILE_REQUEST || fileCallback == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK) {
+            if (cameraUri != null) {
+                result = new Uri[] { cameraUri };
+            } else if (data != null && data.getClipData() != null) {
+                result = new Uri[data.getClipData().getItemCount()];
+                for (int i = 0; i < result.length; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data != null && data.getData() != null) {
+                result = new Uri[] { data.getData() };
+            }
+        } else if (cameraUri != null) {
+            getContentResolver().delete(cameraUri, null, null);
+        }
+        cameraUri = null;
+        fileCallback.onReceiveValue(result);
+        fileCallback = null;
     }
 
     private void checkForUpdate() {

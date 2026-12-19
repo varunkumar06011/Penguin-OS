@@ -311,6 +311,23 @@ def _csrf_origin_check():
     return None
 
 
+# Workers get the site-update page only; every other route is closed to them.
+_WORKER_PATHS = ('/site', '/login', '/logout', '/api/me')
+_WORKER_PREFIXES = ('/static/', '/api/progress/')
+
+
+@app.before_request
+def _restrict_workers():
+    user = session.get('user')
+    if not isinstance(user, dict) or user.get('role') != 'worker':
+        return None
+    if request.path in _WORKER_PATHS or request.path.startswith(_WORKER_PREFIXES):
+        return None
+    if request.path == '/':
+        return redirect('/site')
+    return jsonify({'error': 'Forbidden'}), 403
+
+
 def load_json_fallback(filename):
     try:
         path = os.path.join(os.path.dirname(__file__), 'live_data', filename)
@@ -397,6 +414,10 @@ def requires_role_or_override(*primary_roles):
 def _allowed_ventures(user):
     if not supabase:
         return set()
+    # Workers see only the projects explicitly assigned to them — no fallback.
+    if user.get('role') == 'worker':
+        rows = supabase.table('user_ventures').select('venture_id').eq('user_id', user['id']).execute()
+        return {r['venture_id'] for r in (rows.data or [])}
     # Admin, manager, and supervisor roles see all ventures in their org by default.
     # Role-based access controls restrict *actions*, not legitimate data visibility.
     if user.get('role') in ('admin', 'manager', 'supervisor'):
@@ -8672,8 +8693,8 @@ def api_users_create():
     role = body.get('role', '')
     if not email or not password:
         return jsonify({'error': 'Email and password are required'}), 400
-    if role not in ('supervisor', 'manager'):
-        return jsonify({'error': 'Role must be supervisor or manager'}), 400
+    if role not in ('supervisor', 'manager', 'worker'):
+        return jsonify({'error': 'Role must be worker, supervisor or manager'}), 400
     if len(password) < 6:
         return jsonify({'error': 'Password must be at least 6 characters'}), 400
     try:
@@ -8697,7 +8718,7 @@ def api_users_create():
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/users/<user_id>', methods=['PUT'])
+@app.route('/api/users/<user_id>', methods=['PUT', 'POST'])
 @requires_role('admin')
 def api_users_update(user_id):
     if not supabase:
@@ -8709,7 +8730,7 @@ def api_users_update(user_id):
     if 'full_name' in body:
         update_fields['full_name'] = body['full_name']
     if 'role' in body:
-        if body['role'] not in ('admin', 'manager', 'supervisor'):
+        if body['role'] not in ('admin', 'manager', 'supervisor', 'worker'):
             return jsonify({'error': 'Invalid role'}), 400
         update_fields['role'] = body['role']
     if 'active' in body:
@@ -9417,6 +9438,10 @@ def api_daily_report():
         'materials_purchases': materials_purchases,
         'outstanding_by_party': outstanding_by_party,
     })
+
+
+import progress  # noqa: E402  (needs the helpers defined above)
+progress.register(app, globals())
 
 
 if __name__ == '__main__':

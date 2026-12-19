@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/static/css/fonts.css?v=15">
     <link rel="stylesheet" href="/static/css/theme.css?v=15">
     <link rel="stylesheet" href="/static/css/style.css?v=85">
+    <link rel="stylesheet" href="/static/css/progress.css?v=6">
     <style>
         /* Fallback: ensure sidebar is always dark and readable */
         #app #appSidebar.app-sidebar {
@@ -48,6 +49,7 @@
         <div id="sidebarScrim" class="sidebar-scrim"></div>
         <button id="sidebarToggle" class="sidebar-toggle">&#9776;</button>
         <div id="sidebarStaging" style="display:none;">
+            <a id="openSiteUpdatesLink" class="sidebar-nav-item" href="/site"><span class="nav-icon">&#128247;</span><span class="nav-label">Site Updates</span></a>
             <button id="editModeBtn" class="sidebar-nav-item"><span class="nav-icon">&#9997;</span><span class="nav-label">Edit Structure</span></button>
             <button id="settingsBtn" class="sidebar-nav-item"><span class="nav-icon">&#9881;</span><span class="nav-label">Settings</span></button>
             <button id="manageUsersBtn" class="sidebar-nav-item"><span class="nav-icon">&#128101;</span><span class="nav-label">Manage Users</span></button>
@@ -770,6 +772,7 @@
                         <label>Role <span class="req">*</span></label>
                         <select id="newUserRole">
                             <option value="supervisor">Supervisor</option>
+                            <option value="worker">Site worker (updates only)</option>
                             <option value="manager">Manager</option>
                         </select>
                     </div>
@@ -2002,10 +2005,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="/static/js/app.js?v=67"></script>
+    <script src="/static/js/app.js?v=68"></script>
     <script src="/static/js/features.js?v=6"></script>
     <script src="/static/js/daily_report.js?v=3"></script>
-    <script src="/static/js/cells.js?v=43"></script>
+    <script src="/static/js/cells.js?v=44"></script>
     <script src="/static/js/invoices.js?v=25"></script>
     <script src="/static/js/payroll.js?v=27"></script>
     <script src="/static/js/inventory.js?v=35"></script>
@@ -2017,6 +2020,8 @@
     <script src="/static/js/inventory_register.js?v=15"></script>
     <script src="/static/js/vendor_directory.js?v=8"></script>
     <script src="/static/js/theme-ui.js?v=11"></script>
+    <script src="/static/js/progress_common.js?v=2"></script>
+    <script src="/static/js/progress_dashboard.js?v=5"></script>
     <script>
         (function() {
             var sb = document.getElementById('appSidebar');

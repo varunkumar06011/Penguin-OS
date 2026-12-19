@@ -197,3 +197,21 @@ Internal use for Penguin OS.
 ---
 
 **Keywords**: construction software, construction project management software, building progress tracker, real estate construction software, residential construction management, apartment construction tracking, RWA software, society management software, visitor management system, construction ERP India, open source construction software, self-hosted construction software, flat management system, building management software, contractor progress tracking, property development software.
+
+## Site Updates (photos, comments, alerts)
+
+Page: `/site` (also linked as **Site Updates** in the sidebar). Workers add status, photos and notes; managers review, comment and filter. English and Telugu.
+
+Before deploying:
+1. Run `migrations/manual/032_progress_tracking.sql` in the Supabase SQL Editor (additive: four new tables, plus the `worker` role).
+2. Set `SUPABASE_SERVICE_KEY`. The new tables have RLS enabled with no anonymous access.
+3. Create worker accounts (Manage Users → role *Site worker*), then edit each one to tick their projects. A worker with no project sees nothing.
+4. Reviewers need the *manager* or *admin* role.
+
+Photos are stored in the private `progress-photos` Storage bucket, created on first upload.
+
+Tests (no database needed): `python -m unittest tests.test_progress`
+
+**Comments column:** after 032, also run `migrations/manual/033_row_comments.sql`. Existing remarks are kept as "Earlier remarks"; only the manager who wrote a comment can edit or delete it.
+
+These two scripts are never run automatically. Until both are run, the dashboard behaves as before and Site Updates stays hidden.

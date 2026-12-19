@@ -1224,7 +1224,7 @@ function createSectionTable(category, items, flats) {
 
     const thRemarks = document.createElement('th');
     thRemarks.className = 'remarks-col';
-    thRemarks.textContent = 'Remarks';
+    thRemarks.textContent = 'Comments';
     headerRow.appendChild(thRemarks);
 
     thead.appendChild(headerRow);

@@ -112,6 +112,7 @@ const SIDEBAR_CONFIG = {
                 title: 'Construction',
                 items: [
                     { id: 'sidebarDashboard', icon: '\u{1F3D7}\uFE0F', label: 'Dashboard', action: 'tracker' },
+                    { id: 'openSiteUpdatesLink', icon: '\u{1F4F7}', label: 'Site Updates', href: '/site' },
                     { id: 'openInventoryBtn', icon: '\u{1F4E6}', label: 'Inventory' },
                     { id: 'openVentureAnalysisBtn', icon: '\u{1F4CA}', label: 'Venture Analysis' },
                     { id: 'openDayBookBtn', icon: '\u{1F9FE}', label: 'Day Book' },
@@ -169,6 +170,7 @@ const SIDEBAR_CONFIG = {
                 title: 'Construction',
                 items: [
                     { id: 'sidebarDashboard', icon: '\u{1F3D7}\uFE0F', label: 'Dashboard', action: 'tracker' },
+                    { id: 'openSiteUpdatesLink', icon: '\u{1F4F7}', label: 'Site Updates', href: '/site' },
                     { id: 'openInventoryBtn', icon: '\u{1F4E6}', label: 'Inventory' },
                     { id: 'openVentureAnalysisBtn', icon: '\u{1F4CA}', label: 'Venture Analysis' },
                     { id: 'openDayBookBtn', icon: '\u{1F9FE}', label: 'Day Book' },
@@ -224,6 +226,7 @@ const SIDEBAR_CONFIG = {
                 title: 'Construction',
                 items: [
                     { id: 'sidebarDashboard', icon: '\u{1F3D7}\uFE0F', label: 'Dashboard', action: 'tracker' },
+                    { id: 'openSiteUpdatesLink', icon: '\u{1F4F7}', label: 'Site Updates', href: '/site' },
                     { id: 'openInventoryBtn', icon: '\u{1F4E6}', label: 'Inventory' },
                     { id: 'openVentureAnalysisBtn', icon: '\u{1F4CA}', label: 'Venture Analysis' },
                     { id: 'openDayBookBtn', icon: '\u{1F9FE}', label: 'Day Book' },
