@@ -618,7 +618,7 @@ function buildTrackerRoute() {
     if (!currentVenture) return '#/ventures';
     const block = currentBlock || 'A';
     const floor = currentFloor || 1;
-    const view = ['work', 'super'].includes(currentView) ? currentView : 'work';
+    const view = ['work', 'super', 'checklist'].includes(currentView) ? currentView : 'work';
     return `#/venture/${encodeURIComponent(currentVenture.id)}/${block}/${floor}/${view}`;
 }
 

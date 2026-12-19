@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/static/css/style.css?v=85">
     <link rel="stylesheet" href="/static/css/progress.css?v=10">
     <link rel="stylesheet" href="/static/css/workview.css?v=5">
+    <link rel="stylesheet" href="/static/css/flat_checklist.css?v=2">
     <style>
         /* Fallback: ensure sidebar is always dark and readable */
         #app #appSidebar.app-sidebar {
@@ -548,6 +549,7 @@
                     <div class="view-toggle">
                         <button class="view-tab active" data-view="work">Work View</button>
                         <button class="view-tab" data-view="super">Super Structure</button>
+                        <button class="view-tab" data-view="checklist">Flat Checklist</button>
                     </div>
 
                     <!-- Legend -->
@@ -584,6 +586,9 @@
 
             <!-- Super Structure View -->
             <div id="superStructureContainer" class="ss-container" style="display:none;"></div>
+
+            <!-- Flat Checklist View -->
+            <div id="flatChecklistContainer" style="display:none;"></div>
 
             <!-- Pending Work View -->
             <div id="pendingViewContainer" style="display:none;"></div>
@@ -2006,8 +2011,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="/static/js/app.js?v=68"></script>
-    <script src="/static/js/features.js?v=6"></script>
+    <script src="/static/js/app.js?v=69"></script>
+    <script src="/static/js/features.js?v=7"></script>
     <script src="/static/js/daily_report.js?v=3"></script>
     <script src="/static/js/cells.js?v=44"></script>
     <script src="/static/js/invoices.js?v=25"></script>
@@ -2024,6 +2029,7 @@
     <script src="/static/js/progress_common.js?v=3"></script>
     <script src="/static/js/progress_dashboard.js?v=6"></script>
     <script src="/static/js/workview.js?v=1"></script>
+    <script src="/static/js/flat_checklist.js?v=2"></script>
     <script>
         (function() {
             var sb = document.getElementById('appSidebar');

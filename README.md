@@ -217,3 +217,9 @@ Tests (no database needed): `python -m unittest tests.test_progress`
 These two scripts are never run automatically. Until both are run, the dashboard behaves as before and Site Updates stays hidden.
 
 **Replies and open commenting:** after 033, also run `migrations/manual/034_comment_replies.sql`. Every signed-in user with access to a project can comment and reply, and can edit or delete only their own comments. Typing into the old remarks box is turned off; existing remarks stay readable.
+
+## Flat Checklist (Tracker)
+
+Tracker → **Flat Checklist**: pick a block, floor and flat, then tick finished work. Ticks update the same records as the Work View; "+ Add Work Item" adds work to that flat only (custom items appear in the checklist, not in grid views or reports). No migration needed. The first time it is opened, a project with no category for one of the seven standard areas gets one added (for example Doors and Windows).
+
+Tests: `python -m unittest tests.test_flat_checklist`

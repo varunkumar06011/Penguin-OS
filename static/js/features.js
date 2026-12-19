@@ -877,7 +877,9 @@ async function doApplySettings(scope, ventureId) {
             setTimeout(() => {
                 closeApplyChangesModal();
                 closeSettingsModal();
-                if (currentView === 'work') {
+                if (currentView === 'checklist') {
+                    renderFlatChecklist();
+                } else if (currentView === 'work') {
                     renderWorkView();
                 } else if (currentView === 'super') {
                     renderSuperStructure();
@@ -914,6 +916,15 @@ if (els.applyChangesModal) {
     });
 }
 
+// The checklist has its own screen; hide it and restore the grid tools when leaving.
+function showChecklistChrome(on) {
+    const box = document.getElementById('flatChecklistContainer');
+    if (box) box.style.display = on ? '' : 'none';
+    document.getElementById('trackerView').classList.toggle('checklist-open', on);
+    const editBtn = document.getElementById('editModeBtn');
+    if (editBtn) editBtn.style.display = on ? 'none' : '';
+}
+
 // ========================
 // Dynamic Navigation
 // ========================
@@ -939,7 +950,9 @@ function renderBlockTabs() {
             currentBlockObj = block;
             currentFloor = 1;
             renderFloorTabs();
-            if (currentView === 'work') {
+            if (currentView === 'checklist') {
+                renderFlatChecklist();
+            } else if (currentView === 'work') {
                 renderWorkView();
             } else if (currentView === 'super') {
                 renderSuperStructure();
@@ -973,7 +986,9 @@ function renderFloorTabs() {
             document.querySelectorAll('.floor-tab').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             currentFloor = f;
-            if (currentView === 'work') {
+            if (currentView === 'checklist') {
+                renderFlatChecklist();
+            } else if (currentView === 'work') {
                 renderWorkView();
             } else if (currentView === 'super') {
                 renderSuperStructure();
@@ -996,6 +1011,7 @@ document.querySelectorAll('.view-tab').forEach(btn => {
         document.getElementById('workViewContainer').style.display = 'none';
         document.getElementById('superStructureContainer').style.display = 'none';
         document.getElementById('pendingViewContainer').style.display = 'none';
+        showChecklistChrome(currentView === 'checklist');
         const floorTabsContainer = document.getElementById('floorTabsContainer');
         const blockTabsContainer = document.getElementById('blockTabsContainer');
         if (currentView === 'super') {
@@ -1008,7 +1024,9 @@ document.querySelectorAll('.view-tab').forEach(btn => {
         if (currentView === 'flat') {
             currentView = 'work';
         }
-        if (currentView === 'work') {
+        if (currentView === 'checklist') {
+            renderFlatChecklist();
+        } else if (currentView === 'work') {
             document.getElementById('workViewContainer').style.display = '';
             renderWorkView();
         } else {
@@ -1990,7 +2008,7 @@ async function openVenture(venture, opts = {}) {
     currentBlock = currentBlockObj.id;
 
     currentFloor = opts.floor ? parseInt(opts.floor) : 1;
-    currentView = ['work', 'super'].includes(opts.view) ? opts.view : 'work';
+    currentView = ['work', 'super', 'checklist'].includes(opts.view) ? opts.view : 'work';
 
     editMode = false;
     archivedItems = venture.archived || {};
@@ -2017,6 +2035,7 @@ async function openVenture(venture, opts = {}) {
     document.getElementById('workViewContainer').style.display = 'none';
     document.getElementById('superStructureContainer').style.display = 'none';
     document.getElementById('pendingViewContainer').style.display = 'none';
+    showChecklistChrome(currentView === 'checklist');
     const reportsViewContainer = document.getElementById('reportsViewContainer');
     if (reportsViewContainer) reportsViewContainer.style.display = 'none';
     const payrollViewContainer = document.getElementById('payrollViewContainer');
@@ -2034,7 +2053,9 @@ async function openVenture(venture, opts = {}) {
     renderBlockTabs();
     renderFloorTabs();
     try {
-        if (currentView === 'work') {
+        if (currentView === 'checklist') {
+            await renderFlatChecklist();
+        } else if (currentView === 'work') {
             await renderWorkView();
         } else if (currentView === 'super') {
             await renderSuperStructure();
