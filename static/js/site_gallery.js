@@ -27,8 +27,15 @@ function select(options, value, onchange, name) {
 
 async function render(main, boot, seq) {
     const mine = ++token;
-    info = await api(BASE + '/bootstrap');
+    try {
+        info = await api(BASE + '/bootstrap');
+    } catch (e) {
+        // Never leave the previous tab's content under the Photos heading.
+        if (mine === token) main.replaceChildren(h('p', { class: 'empty' }, e.message));
+        return;
+    }
     if (mine !== token) return;
+    if (!info.ventures.length) { main.replaceChildren(h('p', { class: 'empty' }, t('No projects assigned to you. Ask your manager.'))); return; }
     if (!info.ventures.some((v) => v.id === state.venture)) state.venture = info.ventures[0]?.id || '';
     const venture = info.ventures.find((v) => v.id === state.venture);
     if (venture && !venture.categories.includes(state.category)) state.category = venture.categories[0];
