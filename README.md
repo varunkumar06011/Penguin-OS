@@ -218,6 +218,17 @@ These two scripts are never run automatically. Until both are run, the dashboard
 
 **Replies and open commenting:** after 033, also run `migrations/manual/034_comment_replies.sql`. Every signed-in user with access to a project can comment and reply, and can edit or delete only their own comments. Typing into the old remarks box is turned off; existing remarks stay readable.
 
+## Site Updates > Photos (V Grand Infra website gallery)
+
+Tab **Photos** on `/site`. Supervisors pick a project and category, add an optional description, then take photos or choose several from the gallery. The server records project, category, day, date, IST time and uploader for each photo and never replaces earlier ones. Managers/admins decide which photos are public (**Show on website** / **Hide**); approved photos are pushed to the website API, where they appear under that project.
+
+Before deploying:
+1. Run `migrations/manual/035_site_gallery.sql` (one new table, additive). Photos use the existing private `progress-photos` bucket.
+2. Set on the Penguin OS server: `SITE_GALLERY_URL` (website base URL) and `SITE_GALLERY_TOKEN` (a long random secret, 24+ characters). The website needs the same value as `CONSTRUCTION_SYNC_TOKEN`. Until set, approved photos wait as *Waiting to send*.
+3. Failed sends show **Failed to send** with **Retry** / **Retry all**; they are also retried automatically every 5 minutes (up to 8 tries). Sending is idempotent, so retries never create duplicates.
+
+Tests: `python -m unittest tests.test_site_gallery`
+
 ## Flat Checklist (Tracker)
 
 Tracker → **Flat Checklist**: pick a block, floor and flat, then tick finished work. Ticks update the same records as the Work View; "+ Add Work Item" adds work to that flat only (custom items appear in the checklist, not in grid views or reports). No migration needed. The first time it is opened, a project with no category for one of the seven standard areas gets one added (for example Doors and Windows).

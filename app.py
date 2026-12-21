@@ -9442,6 +9442,8 @@ def api_daily_report():
 
 import progress  # noqa: E402  (needs the helpers defined above)
 progress.register(app, globals())
+import site_gallery  # noqa: E402  (Site Updates photo gallery + website sync, migration 035)
+_site_gallery = site_gallery.register(app, globals(), run_in_background=os.environ.get('DEV_MODE') != '1')
 import flat_checklist  # noqa: E402
 flat_checklist.register(app, globals())
 

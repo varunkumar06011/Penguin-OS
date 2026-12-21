@@ -133,6 +133,9 @@ class Bucket:
     def upload(self, path, data, options=None):
         self.files[path] = data
 
+    def download(self, path):
+        return self.files[path]
+
     def create_signed_url(self, path, expires):
         return {'signedURL': '/static/_test_photos/' + path}
 

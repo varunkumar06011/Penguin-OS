@@ -209,7 +209,7 @@ async function renderOverview(seq) {
 }
 
 /* ---------------- shell ---------------- */
-const TABS = [['add', 'Add update'], ['feed', 'All updates'], ['alerts', 'Alerts'], ['overview', 'Progress']];
+const TABS = [['add', 'Add update'], ['feed', 'All updates'], ['photos', 'Photos'], ['alerts', 'Alerts'], ['overview', 'Progress']];
 
 function chrome() {
     document.getElementById('siteTitle').textContent = t('Site Updates');
@@ -234,6 +234,7 @@ async function render() {
     try {
         if (tab === 'add') await renderAdd(seq);
         else if (tab === 'feed') await renderFeed(seq);
+        else if (tab === 'photos') await window.SiteGallery.render(main, boot, seq);
         else if (tab === 'alerts') renderAlerts();
         else await renderOverview(seq);
     } catch (e) { window.PP.toast(e.message, true); }

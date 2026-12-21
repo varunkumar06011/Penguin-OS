@@ -24,6 +24,7 @@ const TE = {
     'photos': 'ఫోటోలు', 'comments': 'కామెంట్స్', 'Comments': 'కామెంట్స్', 'Add Comment': 'కామెంట్ చేర్చు', 'View All': 'అన్నీ చూడు',
     'All flats': 'అన్ని ఫ్లాట్లు', 'Edit': 'సవరించు', 'Delete': 'తొలగించు', 'Save': 'సేవ్', 'edited': 'సవరించారు', 'Reply': 'జవాబు', 'Write a comment': 'కామెంట్ రాయండి',
     'Comment deleted': 'కామెంట్ తొలగించబడింది', 'Delete this comment?': 'ఈ కామెంట్ తొలగించాలా?', 'Earlier remarks': 'పాత రిమార్కులు', 'No projects assigned to you. Ask your manager.': 'మీకు ఏ ప్రాజెక్ట్ కేటాయించలేదు. మీ మేనేజర్‌ను అడగండి.',
+    'Photos': 'ఫోటోలు', 'Upload': 'అప్‌లోడ్', 'Description': 'వివరణ', 'Work description (optional)': 'పని వివరణ (ఐచ్ఛికం)', 'photos uploaded': 'ఫోటోలు అప్‌లోడ్ అయ్యాయి', 'No photos yet': 'ఇంకా ఫోటోలు లేవు',
     'Dashboard': 'డాష్‌బోర్డ్', 'Sign out': 'సైన్ అవుట్', 'Common area': 'కామన్ ఏరియా',
     'Civil Work': 'సివిల్ పని', 'Electrical & Plumbing': 'ఎలక్ట్రికల్ & ప్లంబింగ్', 'Ceiling': 'సీలింగ్', 'Painting': 'పెయింటింగ్', 'Flooring': 'ఫ్లోరింగ్', 'Corridors': 'కారిడార్లు', 'Elevation Work': 'ఎలివేషన్ పని',
     'Brick work': 'ఇటుక పని', 'Lintel': 'లింటెల్', 'Mesh': 'మెష్', 'Plaster': 'ప్లాస్టర్', 'Wiring': 'వైరింగ్', 'Electrical pipe': 'ఎలక్ట్రికల్ పైప్', 'Primer': 'ప్రైమర్', 'Tile Laying': 'టైల్స్ వేయడం', 'Tile Cutting': 'టైల్స్ కటింగ్', 'Lift': 'లిఫ్ట్', 'Cupboards': 'కప్‌బోర్డులు', 'Connections': 'కనెక్షన్లు'
@@ -510,7 +511,7 @@ function notificationList(items, onOpen) {
 const targetOf = (row) => ({ venture_id: row.venture_id, block: row.block, floor: row.floor, flat: row.flat, item_id: row.item_id });
 
 window.PP = {
-    h, t, api, query, when, openThread, openNotification, commentSummary, chip, toast, open, close, categoryName, notificationList, targetOf, lightbox, STATUSES, MANAGERS,
+    h, t, api, query, when, openThread, openNotification, commentSummary, chip, toast, open, close, categoryName, notificationList, targetOf, lightbox, STATUSES, MANAGERS, shrink, newRef,
     get lang() { return lang; },
     get isOpen() { return !!current; },
     setLang(value) {
