@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>V Grand - Staff</title>
+<style>
+  body { font-family:system-ui,sans-serif; background:#FBF5EF; color:#2B1A17; max-width:520px; margin:0 auto; padding:16px; }
+  h1 { color:#A50F15; font-size:22px; }
+  input { width:100%; box-sizing:border-box; font-size:17px; padding:12px; border:1.5px solid #ccc; border-radius:10px; margin:6px 0; }
+  button { font-size:15px; font-weight:700; padding:10px 14px; border:0; border-radius:8px; background:#E11F26; color:#fff; }
+  .row { background:#fff; border-radius:10px; padding:12px; margin:8px 0; display:flex; justify-content:space-between; gap:10px; align-items:center; }
+  .used { opacity:.55; }
+  .hidden { display:none; }
+  #msg { color:#A50F15; font-weight:600; }
+  a { color:#A50F15; }
+</style>
+</head>
+<body>
+<h1>V Grand &ndash; Reward counter</h1>
+<form id="login" class="hidden">
+  <input id="pin" type="password" placeholder="Staff PIN" autocomplete="current-password">
+  <button>Log in</button>
+</form>
+<div id="desk" class="hidden">
+  <p id="count"></p>
+  <p><a href="/api/scratch/staff/export.csv">Download contacts (CSV)</a></p>
+  <input id="search" placeholder="Type the customer's code or mobile">
+  <div id="list"></div>
+</div>
+<p id="msg"></p>
+<script>
+const $ = id => document.getElementById(id);
+let rows = [];
+
+async function api(path, body) {
+  const res = await fetch('/api/scratch/staff/' + path, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : { cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || 'Request failed'); e.status = res.status; throw e; }
+  return data;
+}
+
+function draw() {
+  const q = $('search').value.trim().toUpperCase();
+  $('list').replaceChildren(...rows.filter(r => !q || r.code.includes(q) || r.phone.includes(q)).map(r => {
+    const div = document.createElement('div');
+    div.className = 'row' + (r.used ? ' used' : '');
+    const info = document.createElement('div');
+    const reward = document.createElement('b');
+    reward.textContent = r.reward;
+    info.append(reward, document.createElement('br'), r.code + ' \u2022 ' + r.name + ' \u2022 ' + r.phone);
+    div.append(info);
+    if (r.used) div.append('USED');
+    else {
+      const button = document.createElement('button');
+      button.textContent = 'Mark used';
+      button.onclick = async () => {
+        if (!confirm('Give "' + r.reward + '" to ' + r.name + '?')) return;
+        $('msg').textContent = '';
+        try { await api('redeem', { code: r.code }); } catch (e) { $('msg').textContent = e.message; }
+        load();
+      };
+      div.append(button);
+    }
+    return div;
+  }));
+}
+
+async function load() {
+  try {
+    const data = await api('list');
+    rows = data.rows;
+    $('count').textContent = 'Claimed ' + data.claimed + ' of 100 \u2022 Used ' + data.used;
+    $('login').classList.add('hidden');
+    $('desk').classList.remove('hidden');
+    draw();
+  } catch (e) {
+    $('desk').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    if (e.status !== 401) $('msg').textContent = e.message;
+  }
+}
+
+$('search').oninput = draw;
+$('search').onfocus = load;
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  $('msg').textContent = '';
+  try { await api('login', { pin: $('pin').value }); load(); } catch (err) { $('msg').textContent = err.message; }
+};
+load();
+</script>
+</body>
+</html>

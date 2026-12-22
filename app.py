@@ -9446,6 +9446,8 @@ import site_gallery  # noqa: E402  (Site Updates photo gallery + website sync, m
 _site_gallery = site_gallery.register(app, globals(), run_in_background=os.environ.get('DEV_MODE') != '1')
 import flat_checklist  # noqa: E402
 flat_checklist.register(app, globals())
+import vgrand_scratch  # noqa: E402  (V Grand restaurant scratch-card campaign, migration 036)
+vgrand_scratch.register(app, globals())
 
 
 if __name__ == '__main__':

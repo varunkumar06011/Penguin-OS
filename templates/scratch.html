@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#E11F26">
+<title>V Grand 1st Anniversary - Scan, Scratch, Win</title>
+<style>
+  :root { --red:#E11F26; --deep:#A50F15; --gold:#D9A33B; --cream:#FBF5EF; --ink:#2B1A17; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--cream); color:var(--ink);
+         text-align:center; min-height:100vh; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input { -webkit-user-select:text; user-select:text; }
+  header { background:var(--red); padding:14px 16px 26px; border-radius:0 0 50% 50% / 0 0 30px 30px; }
+  header img { width:150px; max-width:45%; pointer-events:none; }
+  h1 { font-family:Georgia,"Times New Roman",serif; font-style:italic; color:var(--deep); font-size:28px; margin-top:14px; }
+  .banner { display:inline-block; background:var(--red); color:#fff; font-weight:800; padding:8px 18px; border-radius:6px; margin:8px 0; letter-spacing:.5px; }
+  main { max-width:420px; margin:0 auto; padding:0 18px 30px; }
+  .hidden { display:none !important; }
+  .card { position:relative; height:210px; margin:14px 0; border-radius:18px; overflow:hidden; background:#fff;
+          border:3px solid var(--red); box-shadow:0 10px 30px rgba(165,15,21,.2); }
+  .prize { height:100%; display:flex; flex-direction:column; justify-content:center; padding:12px; }
+  .prize small { color:var(--gold); font-weight:700; letter-spacing:2px; }
+  .prize b { font-size:32px; line-height:1.15; color:var(--red); margin:6px 0; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:pointer; transition:opacity .5s; }
+  form { background:#fff; border-radius:16px; padding:18px; box-shadow:0 6px 20px rgba(0,0,0,.08); }
+  input { width:100%; font-size:17px; padding:13px; margin-top:10px; border:1.5px solid #ddd; border-radius:10px; }
+  button { width:100%; font-size:17px; font-weight:700; padding:14px; margin-top:12px; border:0; border-radius:10px; background:var(--red); color:#fff; }
+  button:disabled { opacity:.6; }
+  .note { font-size:13px; color:#7a6a66; margin-top:10px; }
+  #msg { color:var(--deep); font-weight:600; margin-top:12px; min-height:22px; }
+  .ticket { background:#fff; border-radius:18px; overflow:hidden; margin-top:14px; box-shadow:0 12px 34px rgba(165,15,21,.25); }
+  .ticket .top { background:linear-gradient(110deg,var(--deep),var(--red),#f0555a,var(--red),var(--deep)); background-size:300% 100%;
+                 animation:shine 3s linear infinite; color:#fff; padding:20px 14px; }
+  .ticket .top small, .ticket .top span { display:block; }
+  .ticket .top b { display:block; font-size:31px; line-height:1.15; margin:6px 0; }
+  .cut { border-top:3px dashed var(--gold); }
+  .body { padding:16px; }
+  .code { font:800 34px ui-monospace,Menlo,Consolas,monospace; color:var(--deep); letter-spacing:3px; }
+  .clock { display:inline-block; margin-top:10px; padding:6px 14px; border-radius:20px; background:#eaf7ee; color:#17663a; font-weight:700; font-variant-numeric:tabular-nums; }
+  .used .top { background:#8a807d; animation:none; }
+  .used .clock { background:#eee; color:#555; }
+  footer { padding:0 16px 24px; color:var(--deep); font-weight:700; font-size:14px; }
+  @keyframes shine { to { background-position:-300% 0; } }
+  @media print { body { display:none; } }
+</style>
+</head>
+<body>
+<header><img src="/static/images/vgrand/logo.png" alt="V Grand Family Restaurant" draggable="false"></header>
+<main>
+  <h1>1<sup>st</sup> Anniversary</h1>
+  <div class="banner">SCAN &bull; SCRATCH &bull; WIN</div>
+
+  <section id="play" class="hidden">
+    <p id="hint">Scratch the card with your finger</p>
+    <div class="card">
+      <div class="prize" id="prize"></div>
+      <canvas id="foil"></canvas>
+    </div>
+  </section>
+
+  <form id="contact" class="hidden" novalidate>
+    <b>Enter your details to get your reward</b>
+    <input id="name" placeholder="Your name" autocomplete="name" maxlength="60">
+    <input id="phone" placeholder="Mobile number" type="tel" inputmode="numeric" autocomplete="tel" maxlength="15">
+    <button>Get my reward</button>
+    <p class="note">We use your number to verify your reward. One reward per mobile number.</p>
+  </form>
+
+  <section id="coupon" class="hidden"></section>
+  <p id="msg"></p>
+</main>
+<footer>&#128205; Kovuru Road, Kandukur</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'vg_device';
+let state = {}, asking = null, clock = null;
+
+const saved = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
+
+async function api(path, body) {
+  const res = await fetch('/api/scratch/' + path, {
+    method: body ? 'POST' : 'GET', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-VG-Device': saved() },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  try { localStorage.setItem(KEY, data.device); } catch (e) {}
+  return data;
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function showPrize() {
+  $('prize').replaceChildren(el('small', 'YOU WON'), el('b', state.title), el('span', state.detail));
+}
+
+function showContact() {
+  showPrize();
+  $('foil').style.opacity = 0;
+  $('foil').style.pointerEvents = 'none';
+  $('hint').textContent = 'Congratulations!';
+  $('play').classList.remove('hidden');
+  $('contact').classList.remove('hidden');
+}
+
+function showCoupon(returning) {
+  $('play').classList.add('hidden');
+  $('contact').classList.add('hidden');
+  $('msg').textContent = '';
+  const closed = state.used ? 'ALREADY USED' : state.phase === 'over' ? 'EXPIRED' : '';
+  const ticket = el('div', '', 'ticket' + (closed ? ' used' : ''));
+  const top = el('div', '', 'top');
+  top.append(el('small', closed || (returning ? 'ALREADY CLAIMED - YOUR REWARD' : 'YOUR REWARD')),
+             el('b', state.title), el('span', state.detail));
+  const body = el('div', '', 'body');
+  const live = el('div', '', 'clock');
+  body.append(el('div', state.code, 'code'), el('p', state.name + ' \u2022 ' + state.phone),
+              el('p', 'Valid on ' + state.date + ' only. One time use.', 'note'), live,
+              el('p', 'Show this live screen to our staff. Screenshots are not accepted.', 'note'));
+  ticket.append(top, el('div', '', 'cut'), body);
+  $('coupon').replaceChildren(ticket);
+  $('coupon').classList.remove('hidden');
+  clearInterval(clock);
+  const tick = () => live.textContent = (closed || 'LIVE') + ' \u2022 ' +
+    new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
+  tick();
+  clock = setInterval(tick, 1000);
+}
+
+function setupFoil() {
+  const canvas = $('foil'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const w = canvas.width = canvas.offsetWidth, h = canvas.height = canvas.offsetHeight;
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, '#b8862b'); g.addColorStop(.5, '#f6dc8f'); g.addColorStop(1, '#b8862b');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#7a1014'; ctx.textAlign = 'center';
+  ctx.font = '800 26px system-ui, sans-serif'; ctx.fillText('SCRATCH HERE', w / 2, h / 2);
+  ctx.font = '600 14px system-ui, sans-serif'; ctx.fillText('V GRAND \u2022 100 Lucky Rewards', w / 2, h / 2 + 28);
+
+  let down = false, last = null, pending = [];
+  const rub = (a, b) => {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.lineWidth = 46; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x + .1, b.y); ctx.stroke();
+  };
+  const point = e => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * w / r.width, y: (e.clientY - r.top) * h / r.height };
+  };
+  function check() {
+    if (!state.title || down) return;
+    const px = ctx.getImageData(0, 0, w, h).data;
+    let clear = 0, total = 0;
+    for (let i = 3; i < px.length; i += 64) { total++; if (!px[i]) clear++; }
+    if (clear / total > .45) showContact();
+  }
+  // Nothing is rubbed off until the server has given the reward.
+  async function fetchPrize() {
+    $('msg').textContent = '';
+    try {
+      state = await api('reveal', {});
+      if (state.step === 'claimed') return showCoupon(true);
+      showPrize();
+      pending.forEach(([a, b]) => rub(a, b));
+      pending = [];
+      check();
+    } catch (err) {
+      asking = null; pending = [];
+      $('msg').textContent = err.message;
+    }
+  }
+  const move = e => {
+    if (!down) return;
+    const p = point(e);
+    if (state.title) rub(last, p); else pending.push([last, p]);
+    last = p;
+  };
+  canvas.onpointerdown = e => {
+    down = true; last = point(e); canvas.setPointerCapture(e.pointerId);
+    if (!asking) asking = fetchPrize();
+    move(e);
+  };
+  canvas.onpointermove = move;
+  canvas.onpointerup = canvas.onpointercancel = () => { down = false; check(); };
+}
+
+$('contact').onsubmit = async e => {
+  e.preventDefault();
+  const button = e.target.querySelector('button');
+  button.disabled = true; $('msg').textContent = '';
+  try {
+    state = await api('claim', { name: $('name').value, phone: $('phone').value });
+    showCoupon(false);
+  } catch (err) {
+    $('msg').textContent = err.message;
+  }
+  button.disabled = false;
+};
+
+async function start() {
+  try {
+    state = await api('state');
+  } catch (err) {
+    $('msg').textContent = err.message;
+    return;
+  }
+  if (state.step === 'claimed') showCoupon(true);
+  else if (state.phase === 'before') $('msg').textContent = 'The offer opens on ' + state.date + '. Scan again then!';
+  else if (state.phase === 'over') $('msg').textContent = 'This offer has closed. Thank you for celebrating with us!';
+  else if (state.step === 'contact') showContact();
+  else { $('play').classList.remove('hidden'); setupFoil(); }
+}
+
+document.addEventListener('contextmenu', e => e.preventDefault());
+// Coming back to an open tab: re-check, so a used reward shows as used.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.step === 'claimed') start(); });
+start();
+</script>
+</body>
+</html>
