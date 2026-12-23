@@ -140,7 +140,11 @@ function openWorkAddDialog(category) {
     const input = document.getElementById('workAddInput');
     const scopeAll = document.getElementById('workAddScopeAll');
     if (input) input.value = '';
-    if (scopeAll) scopeAll.checked = false;
+    if (scopeAll) {
+        scopeAll.checked = false;
+        // Only admins may add work to every project.
+        scopeAll.closest('label').style.display = currentUserRole === 'admin' ? '' : 'none';
+    }
     document.getElementById('workAddDialogOverlay').classList.add('open');
     if (input) setTimeout(() => input.focus(), 50);
 }
@@ -2629,29 +2633,25 @@ async function renameWorkCategory(oldName, newName) {
 }
 
 async function renameWorkItem(category, itemId, newLabel) {
-    const cats = ensureWorkCategories(currentVenture.work_categories || WORK_CATEGORIES);
-    const resolvedCategory = _resolveCategoryKey(cats, category);
-    if (!resolvedCategory) {
-        console.warn('renameWorkItem: category not found:', category, 'Available:', Object.keys(cats));
+    const venture = currentVenture;
+    const toast = showSaveToast('Saving...');
+    try {
+        // Rename just this item. Saving the whole project is manager-only.
+        await apiPost('/api/progress/work-items/' + encodeURIComponent(itemId), {
+            venture_id: venture.id, label: newLabel
+        });
+        const fresh = await apiGet('/api/ventures');
+        const updated = (fresh || []).find(v => v.id === venture.id);
+        if (updated) {
+            Object.assign(venture, updated);
+            const idx = venturesList.findIndex(v => v.id === venture.id);
+            if (idx >= 0) venturesList[idx] = venture;
+        }
+        resolveSaveToast(toast, 'Changes saved', false);
+    } catch (err) {
+        resolveSaveToast(toast, 'Failed to save: ' + (err.message || err), true);
         return;
     }
-    const item = cats[resolvedCategory].find(i => i.id === itemId);
-    if (!item) return;
-    const old = item.label;
-    item.label = newLabel;
-    currentVenture.work_categories = cats;
-
-    // Keep flat_view_items in sync so work view shows the same label
-    if (currentVenture.flat_view_items && currentVenture.flat_view_items.length > 0) {
-        currentVenture.flat_view_items = currentVenture.flat_view_items.map(fi => {
-            if (typeof fi === 'string') return fi === old ? newLabel : fi;
-            if (fi && fi.label === old) return { ...fi, label: newLabel };
-            return fi;
-        });
-    }
-
-    await logEdit('rename', 'work_item', itemId, old, newLabel);
-    await saveVentureConfig();
     renderWorkView(true);
     _refreshSettingsIfOpen();
 }
@@ -2665,26 +2665,30 @@ async function addWorkItem(category, label, applyAll) {
         return;
     }
     const existing = cats[resolvedCategory].find(i => i.label.toLowerCase() === label.toLowerCase());
-    if (existing) {
+    if (existing && !applyAll) {
         showToast(`'${label}' already exists in ${resolvedCategory}`, true);
         return;
     }
-    const newId = `item_${slugId(resolvedCategory)}_${slugId(label)}_${Date.now()}`;
-    cats[resolvedCategory].push({ id: newId, label });
-    currentVenture.work_categories = cats;
-    try { await logEdit('add', 'work_item', newId, null, label); } catch (e) { console.error('logEdit failed:', e); }
-    await saveVentureConfig();
 
-    if (applyAll) {
-        try {
-            const settings = { work_categories: cats };
-            await apiPost('/api/ventures/apply-settings', { scope: 'all', settings });
+    // Send only the new item. Saving the whole project is manager-only, and copying
+    // this project's list to the others would wipe their own work items.
+    const toast = showSaveToast('Saving...');
+    try {
+        const result = await apiPost('/api/progress/work-items', {
+            venture_id: currentVenture.id, category: resolvedCategory, label, apply_all: !!applyAll
+        });
+        if (!existing) cats[resolvedCategory].push(result.item);
+        currentVenture.work_categories = cats;
+        const idx = venturesList.findIndex(v => v.id === currentVenture.id);
+        if (idx >= 0) venturesList[idx] = currentVenture;
+        if (applyAll) {
             const fresh = await apiGet('/api/ventures');
             if (fresh) venturesList = fresh;
-            showToast(`Added to ${resolvedCategory} in all ventures`);
-        } catch (err) {
-            showToast('Saved here, but failed to apply to all ventures: ' + (err.message || ''), true);
         }
+        resolveSaveToast(toast, applyAll ? `Added to ${resolvedCategory} in all ventures` : 'Changes saved', false);
+    } catch (err) {
+        resolveSaveToast(toast, 'Failed to save: ' + (err.message || err), true);
+        return;
     }
     renderWorkView(true);
     _refreshSettingsIfOpen();

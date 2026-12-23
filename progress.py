@@ -689,17 +689,83 @@ def register(app, core):
         category = str(data.get('category') or '')
         if not label:
             raise BadRequest('Enter a work description')
+        if category not in categories_of(venture_data(row)):
+            raise BadRequest('Unknown category')
+        apply_all = bool(data.get('apply_all'))
+        if apply_all and me().get('role') != 'admin':
+            raise BadRequest('Only admins can add work to all projects', 403)
+        new_item = {'id': f"item_{core['_slug_id'](label)}_{uuid.uuid4().hex[:8]}", 'label': label}
+        item, added = append_work_item(row, category, new_item)
+        if apply_all:
+            for other in venture_rows():
+                if other['id'] != row['id']:
+                    added += append_work_item(other, category, new_item)[1]
+        return jsonify({'item': {'id': item['id'], 'label': item['label']}, 'added': added})
+
+    @api('/api/progress/work-items/<item_id>', methods=('POST',))
+    def rename_work_item(item_id):
+        """Rename one work item. Its id stays, so statuses and history stay with it."""
+        if me().get('role') == 'worker':
+            raise BadRequest('Forbidden', 403)
+        data = body()
+        row = get_venture(str(data.get('venture_id') or ''))
+        label = ' '.join(str(data.get('label') or '').split())[:80]
+        if not label:
+            raise BadRequest('Enter a work description')
         venture = dict(venture_data(row))
         cats = {name: [dict(i) for i in items] for name, items in categories_of(venture).items()}
-        if category not in cats:
-            raise BadRequest('Unknown category')
-        item = next((i for i in cats[category] if i.get('label', '').lower() == label.lower()), None)
-        if not item:
-            item = {'id': f"item_{core['_slug_id'](label)}_{uuid.uuid4().hex[:8]}", 'label': label}
-            cats[category].append(item)
+        items = next((v for v in cats.values() if any(i.get('id') == item_id for i in v)), None)
+        if items is None:
+            raise BadRequest('Work item not found. Reload the page.', 404)
+        item = next(i for i in items if i.get('id') == item_id)
+        if any(i is not item and i.get('label', '').lower() == label.lower() for i in items):
+            raise BadRequest('That work description already exists', 409)
+        old = item.get('label')
+        if label != old:
+            item['label'] = label
             venture['work_categories'] = cats
+            if venture.get('flat_view_items'):   # the flat view keeps its own copy of the labels
+                venture['flat_view_items'] = [
+                    label if f == old else {**f, 'label': label} if isinstance(f, dict) and f.get('label') == old else f
+                    for f in venture['flat_view_items']]
             db().table('ventures').update({'data': venture}).eq('id', row['id']).execute()
-        return jsonify({'item': {'id': item['id'], 'label': item['label']}})
+            log_work_item(row['id'], 'rename', item_id, old, label)
+        return jsonify({'item': {'id': item_id, 'label': label}})
+
+    def append_work_item(row, category, new_item):
+        """Append one work item to one project, leaving the rest of its list alone.
+        Returns (the item now on the list, 1 if it was added or 0 if it was already there)."""
+        venture = dict(venture_data(row))
+        cats = {name: [dict(i) for i in items] for name, items in categories_of(venture).items()}
+        name = next((n for n in cats if n.lower() == category.lower()), category)
+        items = cats.setdefault(name, [])
+        label = new_item['label']
+        existing = next((i for i in items if i.get('label', '').lower() == label.lower()), None)
+        if existing:
+            return existing, 0
+        items.append(dict(new_item))
+        venture['work_categories'] = cats
+        db().table('ventures').update({'data': venture}).eq('id', row['id']).execute()
+        log_work_item(row['id'], 'add', new_item['id'], None, new_item['label'])
+        return new_item, 1
+
+    def log_work_item(venture_id, action, item_id, old, new):
+        """The tracker's edit history. Written here because supervisors cannot write settings from the browser."""
+        key = f'editlog_{venture_id}'
+        try:
+            found = db().table('settings').select('*').eq('key', key).execute().data
+            log = (found[0].get('value') if found else None) or {}
+            entries = list(log.get('entries') or [])
+            entries.append({'action': action, 'section': 'work_item', 'item_id': item_id, 'old_value': old,
+                            'new_value': new, 'changed_by': me().get('email'),
+                            'changed_at': core['now_ist']().isoformat()})
+            value = {**log, 'entries': entries}
+            if found:
+                db().table('settings').update({'value': value}).eq('key', key).execute()
+            else:
+                db().table('settings').insert({'key': key, 'value': value}).execute()
+        except Exception:
+            core['logger'].exception(f'Could not record the edit history for {venture_id}')
 
     @api('/api/progress/materials')
     def materials():
