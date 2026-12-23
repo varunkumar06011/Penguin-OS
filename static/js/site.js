@@ -94,7 +94,7 @@ async function renderAdd(seq) {
         h('h2', {}, t('3. Choose work')),
         h('div', { class: 'cats' }, categories.map((c) => tile(window.PP.categoryName(c.name), c.name === sel.category, () => { sel.category = c.name; render(); }))),
         h('div', { class: 'works' }, works),
-        category ? addWork(v, category) : null);
+        ...(category && boot.user.role !== 'worker' ? [addWork(v, category)] : []));
 }
 
 function addWork(v, category) {

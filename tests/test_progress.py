@@ -142,14 +142,14 @@ class ProgressWorkflow(unittest.TestCase):
         self.assertEqual(len(self.db.tables['cell_data']), 1)
 
     def test_add_work_description_keeps_existing_ids(self):
-        worker = self.login('ravi.worker')
+        worker, supervisor = self.login('ravi.worker'), self.login('supervisor1')
 
         def civil():
             boot = worker.get('/api/progress/bootstrap').get_json()
             return next(c for c in boot['ventures'][0]['categories'] if c['name'] == 'CIVIL WORK')['items']
 
         before = civil()
-        res = worker.post('/api/progress/work-items', json={'venture_id': 'gate', 'category': 'CIVIL WORK', 'label': ' Waterproofing '})
+        res = supervisor.post('/api/progress/work-items', json={'venture_id': 'gate', 'category': 'CIVIL WORK', 'label': ' Waterproofing '})
         self.assertEqual(res.status_code, 200, res.get_json())
         after = civil()
         self.assertEqual(after[:len(before)], before)
